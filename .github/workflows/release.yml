@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify tag matches package version
+        run: |
+          node --input-type=module -e "
+          import fs from 'node:fs';
+          const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const tag = process.env.GITHUB_REF_NAME;
+          if (tag !== 'v' + pkg.version) {
+            console.error('Tag ' + tag + ' does not match package version ' + pkg.version);
+            process.exit(1);
+          }
+          "
+
+      - name: Check and test
+        run: |
+          npm run check
+          npm test
+
+      - name: Pack release asset
+        run: |
+          npm pack --ignore-scripts
+          mv "dsh-api-usage-${GITHUB_REF_NAME#v}.tgz" dsh-api-usage.tgz
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: ${{ github.ref_name }}
+          files: dsh-api-usage.tgz
+          generate_release_notes: true

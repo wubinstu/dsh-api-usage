@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="API 用量看板">
+  <rect width="64" height="64" rx="16" fill="#4D6BFE"/>
+  <path d="M15 18h8v28h-8zM27 26h8v20h-8zM39 14h8v32h-8z" fill="#fff" opacity=".96"/>
+  <path d="M13 49h38" stroke="#fff" stroke-width="4" stroke-linecap="round" opacity=".72"/>
+</svg>
