@@ -73,6 +73,16 @@ export function isDeepSeekPeakTime(timestamp = Date.now()) {
     || (parts.minuteOfDay >= 14 * 60 && parts.minuteOfDay < 18 * 60);
 }
 
+// StepFun 官方现行规则（北京时间）：周一至周五 09:00–12:00、14:00–18:00 为高峰，
+// 其余时间为低谷。官方规则按周一至周五定义，未将法定节假日单列为低谷。
+// 来源：https://platform.stepfun.com/docs/zh/step-plan/pricing
+export function isStepFunPeakTime(timestamp = Date.now()) {
+  const parts = beijingParts(timestamp);
+  if (parts.weekday === 0 || parts.weekday === 6) return false;
+  return (parts.minuteOfDay >= 9 * 60 && parts.minuteOfDay < 12 * 60)
+    || (parts.minuteOfDay >= 14 * 60 && parts.minuteOfDay < 18 * 60);
+}
+
 export function getDeepSeekPeriod(timestamp = Date.now()) {
   const parts = beijingParts(timestamp);
   const calendarKnown = Array.isArray(CN_HOLIDAY_RANGES[parts.year]);
@@ -125,6 +135,42 @@ export function getDeepSeekPeriod(timestamp = Date.now()) {
     timeZone: 'Asia/Shanghai',
     calendarKnown: true,
     nextCalendarKnown,
+  };
+}
+
+export function getStepFunPeriod(timestamp = Date.now()) {
+  const parts = beijingParts(timestamp);
+  const peak = isStepFunPeakTime(timestamp);
+  const reason = parts.weekday === 0 || parts.weekday === 6 ? 'weekend' : null;
+  const label = peak ? '高峰' : '低谷';
+  const nextLabel = peak ? '低谷' : '高峰';
+  let nextAt = null;
+
+  // StepFun 没有需要校正的节假日日历，候选切换点只需检查 00/09/12/14/18 点。
+  // 周末跨越最多三天，循环 16 天足以覆盖所有常规情况。
+  for (let offset = 0; offset <= 16 && nextAt === null; offset += 1) {
+    const dayStart = Date.UTC(parts.year, parts.month - 1, parts.day + offset);
+    for (const hour of [0, 9, 12, 14, 18]) {
+      const candidate = dayStart + hour * 60 * 60 * 1000 - 8 * 60 * 60 * 1000;
+      if (candidate <= timestamp) continue;
+      if (isStepFunPeakTime(candidate) !== peak) {
+        nextAt = candidate;
+        break;
+      }
+    }
+  }
+
+  return {
+    kind: peak ? 'peak' : 'off-peak',
+    label,
+    nextKind: peak ? 'off-peak' : 'peak',
+    nextLabel,
+    nextAt,
+    remainingMs: nextAt === null ? null : nextAt - timestamp,
+    reason,
+    timeZone: 'Asia/Shanghai',
+    calendarKnown: true,
+    nextCalendarKnown: true,
   };
 }
 
@@ -217,13 +263,16 @@ function parseWindow(window) {
 function parseBucket(bucket) {
   const total = numberOrNull(bucket?.total);
   const remaining = numberOrNull(bucket?.remaining);
+  const computedUsed = total !== null && remaining !== null
+    ? Math.max(0, total - remaining)
+    : null;
   const usedPercent = percentOrNull(bucket?.used_percent);
   const computedPercent = total !== null && remaining !== null && total > 0
     ? Math.min(100, Math.max(0, ((total - remaining) / total) * 100))
     : null;
   return {
     type: bucket?.type,
-    used: numberOrNull(bucket?.used),
+    used: numberOrNull(bucket?.used) ?? computedUsed,
     total,
     remaining,
     usedPercent: usedPercent ?? computedPercent,

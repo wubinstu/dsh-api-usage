@@ -1,6 +1,6 @@
 {
   "name": "dsh-api-usage",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "DSH 输入框下方的 API 用量与余额看板：内置 DeepSeek、阶跃星辰和 OpenCode Go，并支持配置自定义 Provider",
   "type": "module",
   "license": "MIT",

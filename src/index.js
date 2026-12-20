@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { REFRESH_INTERVAL_MS, getDeepSeekPeriod } from './core.js';
+import { REFRESH_INTERVAL_MS, getDeepSeekPeriod, getStepFunPeriod } from './core.js';
 import { errorMessage } from './http.js';
 import { loadCustomProviders } from './config.js';
 import { BUILTIN_PROVIDERS } from './providers/index.js';
@@ -14,6 +14,7 @@ export {
   formatPercent,
   formatQuantity,
   getDeepSeekPeriod,
+  getStepFunPeriod,
   globMatch,
   modelToPlatform,
   parseDeepSeekBalance,
@@ -193,16 +194,21 @@ export function createDashboard(ctx, options = {}) {
   }
 
   function liveState(state = cache, now = Date.now()) {
-    const period = getDeepSeekPeriod(now);
+    const periods = {
+      deepseek: getDeepSeekPeriod(now),
+      stepfun: getStepFunPeriod(now),
+    };
     const providers = (state.providers || []).map((provider) => {
-      if (provider.id !== 'deepseek' || provider.source !== 'builtin') return provider;
+      if (provider.source !== 'builtin') return provider;
+      const period = periods[provider.id];
+      if (!period) return provider;
       let hasPeriod = false;
       const blocks = (provider.blocks || []).map((block) => {
         if (block.type !== 'period') return block;
         hasPeriod = true;
         return { ...block, period };
       });
-      if (!hasPeriod) blocks.push({ id: 'period', type: 'period', period });
+      if (!hasPeriod && provider.id === 'deepseek') blocks.push({ id: 'period', type: 'period', period });
       return { ...provider, blocks };
     });
     return { ...state, providers };

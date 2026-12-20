@@ -80,6 +80,16 @@ function findElement(node, predicate) {
   return null;
 }
 
+function expandNode(node, react) {
+  if (node === null || node === undefined || typeof node !== 'object') return node;
+  if (Array.isArray(node)) return node.map((child) => expandNode(child, react));
+  if (typeof node.type === 'function') return expandNode(node.type(node.props || {}), react);
+  if (node.props?.children) {
+    return { ...node, props: { ...node.props, children: expandNode(node.props.children, react) } };
+  }
+  return node;
+}
+
 test('客户端只注册 composer dock，使用 register(options, component) 契约', () => {
   const react = fakeReact();
   const registered = loadPlugin(react);
@@ -250,4 +260,101 @@ test('进度条与详情样式区分状态色并保留紧凑网格', () => {
   assert.match(source, /leftPercent/);
   assert.match(source, /right/);
   assert.doesNotMatch(source, /dsu_/);
+});
+
+test('面板标题与刷新信息位于分隔线上方，StepFun 额度单行显示并带峰谷时段', () => {
+  const now = Date.parse('2026-12-20T12:28:00+08:00');
+  const period = {
+    kind: 'off-peak',
+    label: '低谷',
+    nextKind: 'peak',
+    nextLabel: '高峰',
+    nextAt: Date.parse('2026-12-21T09:00:00+08:00'),
+    nextCalendarKnown: true,
+    reason: 'weekend',
+  };
+  const payload = {
+    fetchedAt: now,
+    configErrors: [],
+    providers: [
+      {
+        id: 'stepfun',
+        name: '阶跃星辰',
+        source: 'builtin',
+        status: 'ok',
+        blocks: [
+          { id: 'balance', type: 'balance', label: '账户余额', valueText: '¥0.00', tone: 'err' },
+          {
+            id: 'plan-subscription',
+            type: 'progress',
+            label: '订阅额度',
+            leftPercent: 98.83,
+            primary: 'left',
+            percentDigits: 2,
+            tone: 'ok',
+            headText: '用 93.42M 剩 98.83%',
+            usedText: null,
+            totalText: null,
+            remainingText: null,
+            unlimited: false,
+            limited: false,
+          },
+          { id: 'plan-period', type: 'period', period },
+        ],
+        summary: [{ blockId: 'balance', text: '¥0.00', tone: 'err' }],
+      },
+      {
+        id: 'opencode-go',
+        name: 'OpenCode Go',
+        source: 'builtin',
+        status: 'ok',
+        blocks: [{
+          id: 'opencode-monthly',
+          type: 'progress',
+          label: '1 个月',
+          leftPercent: 50,
+          usedPercent: 50,
+          primary: 'used',
+          percentDigits: 0,
+          tone: 'ok',
+          resetsAt: Date.parse('2027-01-19T08:20:02.000Z'),
+          unlimited: false,
+          limited: false,
+        }],
+        summary: [{ blockId: 'opencode-monthly', text: '月剩 50%', tone: 'ok' }],
+      },
+    ],
+  };
+  const react = fakeReact([true, payload, false, '', now, now]);
+  const registered = loadPlugin(react);
+  const slot = registered.component({
+    useProjection: () => ({ next: { provider: 'opencode-go', model: 'deepseek-v4.1-flash' } }),
+    useDocumentPortal: () => 'document-portal',
+  });
+  const tree = expandNode(slot.type(slot.props), react);
+  const panel = findElement(tree, (node) => node.props?.className === 'dau_panel');
+  assert.ok(panel);
+  assert.deepEqual(
+    panel.props.children.slice(0, 3).map((child) => child.props.className),
+    ['dau_title', 'dau_meta', 'dau_title_rule'],
+  );
+
+  const metric = findElement(tree, (node) => node.props?.className === 'dau_metric'
+    && collectText(node).includes('订阅额度'));
+  assert.ok(metric);
+  assert.match(collectText(metric), /用 93\.42M 剩 98\.83%/);
+  assert.doesNotMatch(collectText(metric), /已用/);
+  assert.doesNotMatch(collectText(metric), /7,906\.58M/);
+
+  const periodRows = findElement(tree, (node) => node.props?.className === 'dau_details'
+    && collectText(node).includes('峰谷时段'));
+  assert.ok(periodRows);
+  assert.match(collectText(periodRows), /峰谷时段低谷（周末）/);
+  assert.match(collectText(periodRows), /距切换20小时 32分（转高峰）/);
+
+  const resetRows = findElement(tree, (node) => node.props?.className === 'dau_metric_details'
+    && collectText(node).includes('重置'));
+  assert.ok(resetRows);
+  assert.doesNotMatch(collectText(resetRows), /2027/);
+  assert.match(collectText(resetRows), /重置：\d{2}\/\d{2} \d{2}:\d{2}/);
 });

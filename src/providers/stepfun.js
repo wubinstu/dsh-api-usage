@@ -45,6 +45,9 @@ function planBlocks(plan) {
     });
   }
   for (const row of plan.rows) {
+    const headText = row.unlimited
+      ? '不限量'
+      : `用 ${formatQuantity(row.usedM, 'M') ?? '—'} 剩 ${formatPercent(row.leftPercent, 2)}`;
     blocks.push({
       id: `plan-${row.key}`,
       type: 'progress',
@@ -54,9 +57,10 @@ function planBlocks(plan) {
       primary: 'left',
       percentDigits: 2,
       tone: row.unlimited ? 'na' : planLevel(row.leftPercent),
-      usedText: formatQuantity(row.usedM, 'M'),
-      totalText: formatQuantity(row.totalM, 'M'),
-      remainingText: formatQuantity(row.remainingM, 'M'),
+      headText,
+      usedText: null,
+      totalText: null,
+      remainingText: null,
       resetsAt: row.resetsAt ?? null,
       expiresAt: row.expiresAt ?? null,
       unlimited: row.unlimited === true,
@@ -158,6 +162,7 @@ export const stepfunProvider = {
     } else {
       hasData = true;
       blocks.push(...planBlocks(plan));
+      blocks.push({ id: 'plan-period', type: 'period' });
       if (plan.rows.length === 0) {
         failures.push({ source: 'Step Plan', message: '用量未返回' });
       }

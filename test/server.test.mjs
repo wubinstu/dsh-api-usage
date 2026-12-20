@@ -110,7 +110,13 @@ test('StepFun 账单与真实套餐响应会进入通用块结构', async () => 
   assert.equal(plan.primary, 'left');
   assert.equal(plan.leftPercent, 97.64);
   assert.equal(plan.tone, 'ok');
+  assert.equal(plan.headText, '用 2.36M 剩 97.64%');
+  assert.equal(plan.usedText, null);
+  assert.equal(plan.totalText, null);
+  assert.equal(plan.remainingText, null);
   assert.match(state.summary.map((segment) => segment.text).join(' '), /剩 97\.64%/);
+  assert.equal(state.blocks.at(-1).id, 'plan-period');
+  assert.equal(state.blocks.at(-1).type, 'period');
 });
 
 test('OpenCode Go 返回三组窗口且 pill 使用月剩余百分比', async () => {
@@ -221,6 +227,10 @@ test('看板并发刷新共享一次抓取并按配置顺序返回', async () =>
   const deepseek = live.providers.find((provider) => provider.id === 'deepseek');
   const periodBlock = deepseek.blocks.find((block) => block.type === 'period');
   assert.equal(periodBlock.period.kind, 'peak');
+  const stepfun = live.providers.find((provider) => provider.id === 'stepfun');
+  const stepfunPeriod = stepfun.blocks.find((block) => block.type === 'period');
+  assert.equal(stepfunPeriod.period.kind, 'peak');
+  assert.equal(stepfunPeriod.period.nextAt, Date.parse('2026-12-21T12:00:00+08:00'));
 });
 
 test('自定义配置错误会随状态返回而不影响内置 Provider', async () => {

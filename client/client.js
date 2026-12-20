@@ -19,11 +19,11 @@ window.__ModuleLoader__.load({
 .dau_sep { color:var(--dsw-alias-separator-primary); margin:0 6px; }
 .dau_panel { position:fixed; z-index:1100; box-sizing:border-box; width:max-content; min-width:min(320px, calc(100vw - 24px)); max-width:min(460px, calc(100vw - 24px)); padding:16px; border:0; border-radius:var(--dsw-radius-lg); background:var(--dsw-specific-menu); backdrop-filter:var(--dsw-menu-backdrop-filter); --dsw-elevation-stroke-color:var(--dsw-alias-border-l1); box-shadow:var(--dsw-elevation-prominent); font-size:12px; line-height:18px; color:var(--dsw-alias-label-secondary); cursor:default; max-height:calc(100dvh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px))); overflow-x:hidden; overflow-y:auto; --dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2); --dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2); position-area:none; top:max(12px, var(--dsh-frame-overlay-top, 12px)); bottom:calc(anchor(top) + 8px); left:anchor(left); right:12px; position-try-fallbacks:--dau-window,--dau-opposite,--dau-wide-opposite,--dau-tall,--dau-viewport; align-self:end; justify-self:start; height:fit-content; min-height:0; margin:0; }
 .dau_panel:focus { outline:none; }
-.dau_title { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:8px; color:var(--dsw-alias-label-primary); font-weight:500; }
+.dau_title { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:2px; color:var(--dsw-alias-label-primary); font-weight:500; }
 .dau_title_label { display:inline-flex; align-items:center; gap:6px; min-width:0; }
 .dau_title_label svg { width:14px; height:14px; flex:none; }
 .dau_title_rule { margin-bottom:10px; border-top:0.5px solid var(--dsw-alias-border-l2); }
-.dau_meta { margin-bottom:12px; color:var(--dsw-alias-label-tertiary); font-size:11px; overflow-wrap:anywhere; }
+.dau_meta { margin-bottom:8px; color:var(--dsw-alias-label-tertiary); font-size:11px; overflow-wrap:anywhere; }
 .dau_sr { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0, 0, 0, 0); white-space:nowrap; border:0; }
 .dau_refresh { border:0; border-radius:var(--dsw-radius-sm); background:transparent; color:var(--dsw-alias-label-secondary); padding:2px 6px; font:inherit; font-size:11px; cursor:pointer; }
 @media (hover: hover) { .dau_refresh:hover { background:var(--dsw-alias-interactive-bg-hover); } }
@@ -137,7 +137,6 @@ window.__ModuleLoader__.load({
       const date = new Date(Number(timestamp));
       if (!withTime) return date.toLocaleDateString('zh-CN');
       const options = { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false };
-      if (date.getFullYear() !== new Date().getFullYear()) options.year = 'numeric';
       return date.toLocaleString('zh-CN', options);
     }
 
@@ -280,6 +279,9 @@ window.__ModuleLoader__.load({
       const digits = block.percentDigits === 1 || block.percentDigits === 2 ? block.percentDigits : 0;
       const mainLabel = block.unlimited ? '额度' : block.primary === 'left' ? '剩余' : '已用';
       const percentText = block.unlimited ? '不限量' : value === null ? '—' : formatPercent(value, digits);
+      const headerText = typeof block.headText === 'string' && block.headText
+        ? block.headText
+        : `${mainLabel} ${percentText}`;
       const details = [];
       if (block.usedText !== null && block.usedText !== undefined || block.totalText !== null && block.totalText !== undefined) {
         details.push(`已用 ${block.usedText ?? '—'} / ${block.totalText ?? '—'}`);
@@ -295,7 +297,7 @@ window.__ModuleLoader__.load({
       return h('div', { className: 'dau_metric' },
         h('div', { className: 'dau_metric_head' },
           h('span', { className: 'dau_metric_label' }, block.label || '用量'),
-          h('span', { className: `dau_metric_value ${toneClass(block.tone)}` }, `${mainLabel} ${percentText}`)),
+          h('span', { className: `dau_metric_value ${toneClass(block.tone)}` }, headerText)),
         !block.unlimited && value !== null
           ? h('div', { className: 'dau_bar', 'aria-hidden': 'true' },
             h('div', { className: `dau_bar_fill ${toneClass(block.tone)}`, style: { width: `${value}%` } }))
@@ -373,9 +375,9 @@ window.__ModuleLoader__.load({
           h('div', { className: 'dau_title' },
             h('span', { className: 'dau_title_label' }, h(ApiIcon), 'API 用量'),
             h('button', { className: 'dau_refresh', type: 'button', onClick: onRefresh, disabled: loading }, loading ? '刷新中' : '刷新')),
-          h('div', { className: 'dau_title_rule', 'aria-hidden': true }),
           h('div', { className: 'dau_meta' },
             `每 60 秒刷新 · 更新于 ${time}${errorNote ? ` · ${errorNote}` : ''}`),
+          h('div', { className: 'dau_title_rule', 'aria-hidden': true }),
           h('div', { className: 'dau_sr', role: 'status', 'aria-live': 'polite' }, errorNote),
           data ? h(ConfigErrors, { errors: data.configErrors }) : null,
           data
@@ -444,15 +446,20 @@ window.__ModuleLoader__.load({
       const selectedSummary = summaryText(selected) || shortStatus(selected);
       const deepseek = providers.find((provider) => provider.id === 'deepseek' && provider.source === 'builtin');
       const period = deepseek?.blocks?.find((block) => block.type === 'period')?.period;
+      const stepfun = providers.find((provider) => provider.id === 'stepfun' && provider.source === 'builtin');
+      const stepfunPeriod = stepfun?.blocks?.find((block) => block.type === 'period')?.period;
+      const nextPeriodAt = [period?.nextAt, stepfunPeriod?.nextAt]
+        .filter((value) => value !== null && value !== undefined)
+        .sort((first, second) => first - second)[0] ?? null;
       const [periodNow, setPeriodNow] = React.useState(() => Date.now());
       React.useEffect(() => {
-        if (!period?.nextAt) return;
+        if (nextPeriodAt === null) return;
         const timer = setTimeout(() => {
           setPeriodNow(Date.now());
           void load(true);
-        }, Math.max(0, period.nextAt - Date.now()));
+        }, Math.max(0, nextPeriodAt - Date.now()));
         return () => clearTimeout(timer);
-      }, [period?.nextAt, load]);
+      }, [nextPeriodAt, load]);
       const periodExpired = period?.nextAt !== null && period?.nextAt !== undefined && periodNow >= period.nextAt;
       const periodLabel = periodExpired ? period.nextLabel : period?.label;
       const showPeriod = selected?.id === 'deepseek' && periodLabel && periodLabel !== '时段未知';

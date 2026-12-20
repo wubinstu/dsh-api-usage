@@ -7,6 +7,7 @@ import {
   formatPercent,
   formatQuantity,
   getDeepSeekPeriod,
+  getStepFunPeriod,
   globMatch,
   parseDeepSeekBalance,
   parseStepfunBalance,
@@ -119,6 +120,49 @@ test('未收录年份返回时段未知而不是误判为低谷', () => {
   assert.equal(unknown.label, '时段未知');
   assert.equal(unknown.nextAt, null);
   assert.equal(unknown.calendarKnown, false);
+});
+
+test('StepFun 峰谷按北京时间周一至周五固定时段计算', () => {
+  const peak = getStepFunPeriod(Date.parse('2026-12-21T10:00:00+08:00'));
+  assert.equal(peak.kind, 'peak');
+  assert.equal(peak.label, '高峰');
+  assert.equal(peak.nextLabel, '低谷');
+  assert.equal(peak.nextAt, Date.parse('2026-12-21T12:00:00+08:00'));
+  assert.equal(peak.timeZone, 'Asia/Shanghai');
+
+  const lunch = getStepFunPeriod(Date.parse('2026-12-21T12:30:00+08:00'));
+  assert.equal(lunch.kind, 'off-peak');
+  assert.equal(lunch.reason, null);
+  assert.equal(lunch.nextAt, Date.parse('2026-12-21T14:00:00+08:00'));
+
+  const weekend = getStepFunPeriod(Date.parse('2026-12-20T10:00:00+08:00'));
+  assert.equal(weekend.kind, 'off-peak');
+  assert.equal(weekend.reason, 'weekend');
+  assert.equal(weekend.nextAt, Date.parse('2026-12-21T09:00:00+08:00'));
+
+  // StepFun 官方分时规则按周一至周五表述，未像 DeepSeek 一样单列法定节假日例外。
+  const weekdayHoliday = getStepFunPeriod(Date.parse('2026-10-01T10:00:00+08:00'));
+  assert.equal(weekdayHoliday.kind, 'peak');
+});
+
+test('StepFun 缺少已用字段时由总额与剩余推导已用量', () => {
+  const summary = summarizeStepfunPlan(parseStepfunPlan({
+    schema_version: 1,
+    scope: 'personal_account',
+    plan: { state: 'known', family: 'token', name: 'Step Plan' },
+    quota: {
+      state: 'known',
+      allowed: true,
+      windows: [],
+      credit_buckets: [{
+        type: 'subscription',
+        total: 8_000_000_000,
+        remaining: 7_906_580_000,
+        used_percent: 1.16775,
+      }],
+    },
+  }));
+  assert.equal(summary.rows[0].usedM, 93.42);
 });
 
 test('通用格式化与点路径读取支持零值和未知值', () => {
