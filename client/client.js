@@ -35,7 +35,6 @@ window.__ModuleLoader__.load({
 .dau_section + .dau_section { margin-top:14px; padding-top:12px; border-top:0.5px solid var(--dsw-alias-border-l2); }
 .dau_section_title { display:flex; align-items:baseline; justify-content:space-between; gap:16px; margin-bottom:8px; color:var(--dsw-alias-label-primary); font-weight:500; }
 .dau_section_title > span:first-child { min-width:0; overflow-wrap:anywhere; }
-.dau_section_value { display:inline-flex; flex-wrap:wrap; justify-content:flex-end; gap:0 8px; min-width:0; font-variant-numeric:tabular-nums; text-align:right; }
 .dau_badge { margin-left:6px; padding:0 5px; border:0.5px solid var(--dsw-alias-border-l2); border-radius:3px; color:var(--dsw-alias-label-tertiary); font-size:10px; line-height:16px; vertical-align:middle; }
 .dau_notice { margin:0 0 6px; color:var(--dsw-alias-state-warn-primary); font-size:11px; line-height:16px; overflow-wrap:anywhere; }
 .dau_details { display:grid; grid-template-columns:minmax(76px, auto) minmax(0, 1fr); gap:6px 16px; margin:0; color:var(--dsw-alias-label-tertiary); }
@@ -54,7 +53,6 @@ window.__ModuleLoader__.load({
 .dau_bar_fill.dau_warn { background:var(--dsw-alias-state-warn-primary); }
 .dau_bar_fill.dau_err { background:var(--dsw-alias-state-error-primary); }
 .dau_bar_fill.dau_na { background:var(--dsw-alias-label-tertiary); }
-.dau_metric_details { display:flex; flex-direction:column; gap:2px; margin-top:5px; color:var(--dsw-alias-label-tertiary); font-size:11px; line-height:16px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .dau_limit { margin-top:4px; color:var(--dsw-alias-state-error-primary); font-size:11px; line-height:16px; }
 .dau_details dd.dau_ok, .dau_metric_value.dau_ok { color:var(--dsw-alias-state-success-primary); }
 .dau_details dd.dau_warn, .dau_metric_value.dau_warn { color:var(--dsw-alias-state-warn-primary); }
@@ -146,12 +144,12 @@ window.__ModuleLoader__.load({
       return typeof block.value === 'string' && block.value ? block.value : '—';
     }
 
-    function timeLine(label, timestamp, now, expiredText) {
+    function timeValue(timestamp, now, expiredText) {
       if (timestamp === null || timestamp === undefined) return null;
       const remaining = Number(timestamp) - now;
       const when = timestampText(timestamp, true);
-      if (remaining <= 0) return `${label}：${when}（${expiredText}）`;
-      return `${label}：${when}（还有 ${durationText(remaining)}）`;
+      if (remaining <= 0) return `${when}（${expiredText}）`;
+      return `${when}（还有 ${durationText(remaining)}）`;
     }
 
     function summaryText(provider) {
@@ -265,6 +263,14 @@ window.__ModuleLoader__.load({
           h('dd', { key: `${block.id}-dd`, className: toneClass(block.tone) }, textDisplay(block)),
         ];
       }
+      if (block.type === 'time') {
+        const value = timeValue(block.timestamp, now, block.expiredText || '已过期');
+        if (value === null) return [];
+        return [
+          h('dt', { key: `${block.id}-dt` }, block.label || '时间'),
+          h('dd', { key: `${block.id}-dd`, className: toneClass(block.tone) }, value),
+        ];
+      }
       return [];
     }
 
@@ -274,7 +280,29 @@ window.__ModuleLoader__.load({
       return Math.min(100, Math.max(0, Number(value)));
     }
 
-    function ProgressMetric({ block, now }) {
+    function progressDetailRows(block, now) {
+      const rows = [];
+      const push = (label, value) => {
+        const index = rows.length;
+        rows.push(
+          h('dt', { key: `${block.id}-dt-${index}` }, label),
+          h('dd', { key: `${block.id}-dd-${index}` }, value),
+        );
+      };
+      if (block.usedText !== null && block.usedText !== undefined || block.totalText !== null && block.totalText !== undefined) {
+        push('已用', `${block.usedText ?? '—'} / ${block.totalText ?? '—'}`);
+      }
+      if (block.remainingText !== null && block.remainingText !== undefined) {
+        push('剩余', block.remainingText);
+      }
+      const reset = timeValue(block.resetsAt, now, '即将重置');
+      if (reset !== null) push('重置', reset);
+      const expires = timeValue(block.expiresAt, now, '已到期');
+      if (expires !== null) push('到期', expires);
+      return rows;
+    }
+
+    function ProgressMetric({ block }) {
       const value = progressPercent(block);
       const digits = block.percentDigits === 1 || block.percentDigits === 2 ? block.percentDigits : 0;
       const mainLabel = block.unlimited ? '额度' : block.primary === 'left' ? '剩余' : '已用';
@@ -282,17 +310,6 @@ window.__ModuleLoader__.load({
       const headerText = typeof block.headText === 'string' && block.headText
         ? block.headText
         : `${mainLabel} ${percentText}`;
-      const details = [];
-      if (block.usedText !== null && block.usedText !== undefined || block.totalText !== null && block.totalText !== undefined) {
-        details.push(`已用 ${block.usedText ?? '—'} / ${block.totalText ?? '—'}`);
-      }
-      if (block.remainingText !== null && block.remainingText !== undefined) {
-        details.push(`剩 ${block.remainingText}`);
-      }
-      const reset = timeLine('重置', block.resetsAt, now, '即将重置');
-      if (reset) details.push(reset);
-      const expires = timeLine('到期', block.expiresAt, now, '已到期');
-      if (expires) details.push(expires);
 
       return h('div', { className: 'dau_metric' },
         h('div', { className: 'dau_metric_head' },
@@ -302,15 +319,11 @@ window.__ModuleLoader__.load({
           ? h('div', { className: 'dau_bar', 'aria-hidden': 'true' },
             h('div', { className: `dau_bar_fill ${toneClass(block.tone)}`, style: { width: `${value}%` } }))
           : null,
-        details.length > 0
-          ? h('div', { className: 'dau_metric_details' }, details.map((line, index) => h('span', { key: index }, line)))
-          : null,
         block.limited ? h('div', { className: 'dau_limit' }, '已限流') : null);
     }
 
     function ProviderSection({ provider, now }) {
       const blocks = Array.isArray(provider.blocks) ? provider.blocks : [];
-      const segments = Array.isArray(provider.summary) ? provider.summary : [];
       const elements = [];
       let simpleRows = [];
       let group = 0;
@@ -325,7 +338,8 @@ window.__ModuleLoader__.load({
         for (const block of blocks) {
           if (block.type === 'progress') {
             flushRows();
-            elements.push(h(ProgressMetric, { key: block.id, block, now }));
+            elements.push(h(ProgressMetric, { key: block.id, block }));
+            simpleRows.push(...progressDetailRows(block, now));
           } else {
             simpleRows.push(...simpleBlockRows(block, now));
           }
@@ -337,9 +351,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'dau_section_title' },
           h('span', null,
             provider.name,
-            provider.source === 'custom' ? h('span', { className: 'dau_badge' }, '自定义') : null),
-          segments.length > 0 ? h('span', { className: 'dau_section_value' },
-            segments.map((segment, index) => h('span', { key: index, className: toneClass(segment.tone) }, segment.text))) : null),
+            provider.source === 'custom' ? h('span', { className: 'dau_badge' }, '自定义') : null)),
         provider.status !== 'ok'
           ? h('dl', { className: 'dau_details' },
             h('dt', null, '状态'), h('dd', { className: 'dau_na' }, statusMessage(provider)))

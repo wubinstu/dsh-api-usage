@@ -183,5 +183,6 @@ test('通用格式化与点路径读取支持零值和未知值', () => {
 
 test('内置 Provider 元数据包含三个服务且顺序稳定', () => {
   assert.deepEqual(Object.keys(PROVIDERS), ['deepseek', 'stepfun', 'opencode-go']);
+  assert.deepEqual(Object.values(PROVIDERS).map((provider) => provider.name), ['DeepSeek', 'StepFun', 'OpenCode Go']);
   assert.equal(PROVIDERS['opencode-go'].baseUrl, 'https://opencode.ai');
 });

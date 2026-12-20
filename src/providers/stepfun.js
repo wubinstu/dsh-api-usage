@@ -61,20 +61,46 @@ function planBlocks(plan) {
       usedText: null,
       totalText: null,
       remainingText: null,
-      resetsAt: row.resetsAt ?? null,
-      expiresAt: row.expiresAt ?? null,
+      resetsAt: null,
+      expiresAt: null,
       unlimited: row.unlimited === true,
       limited: false,
+    });
+  }
+  return blocks;
+}
+
+function timeBlocks(plan) {
+  const blocks = [];
+  const resetRows = plan.rows.filter((row) => row.resetsAt !== null && row.resetsAt !== undefined);
+  const expiryRows = plan.rows.filter((row) => row.expiresAt !== null && row.expiresAt !== undefined);
+  for (const row of resetRows) {
+    blocks.push({
+      id: `plan-${row.key}-reset`,
+      type: 'time',
+      label: resetRows.length > 1 ? `${row.label}重置` : '重置',
+      timestamp: row.resetsAt,
+      expiredText: '即将重置',
+      tone: 'na',
+    });
+  }
+  for (const row of expiryRows) {
+    blocks.push({
+      id: `plan-${row.key}-expires`,
+      type: 'time',
+      label: expiryRows.length > 1 ? `${row.label}到期` : '到期',
+      timestamp: row.expiresAt,
+      expiredText: '已到期',
+      tone: 'na',
     });
   }
   if (plan.expiresAt && !plan.rows.some((row) => row.expiresAt === plan.expiresAt)) {
     blocks.push({
       id: 'plan-expires',
-      type: 'text',
+      type: 'time',
       label: '到期',
-      value: null,
-      format: 'date',
       timestamp: plan.expiresAt,
+      expiredText: '已到期',
       tone: 'na',
     });
   }
@@ -83,7 +109,7 @@ function planBlocks(plan) {
 
 export const stepfunProvider = {
   id: 'stepfun',
-  name: '阶跃星辰',
+  name: 'StepFun',
   order: 20,
   source: 'builtin',
   keys: ['STEPFUN_API_KEY', 'STEP_API_KEY'],
@@ -163,6 +189,7 @@ export const stepfunProvider = {
       hasData = true;
       blocks.push(...planBlocks(plan));
       blocks.push({ id: 'plan-period', type: 'period' });
+      blocks.push(...timeBlocks(plan));
       if (plan.rows.length === 0) {
         failures.push({ source: 'Step Plan', message: '用量未返回' });
       }

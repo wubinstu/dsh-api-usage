@@ -1,4 +1,4 @@
 {
   "name": "API 用量",
-  "description": "在输入框下方显示 DeepSeek、阶跃星辰和 OpenCode Go 等 API 余额与订阅用量，支持配置自定义 Provider。"
+  "description": "在输入框下方显示 DeepSeek、StepFun 和 OpenCode Go 等 API 余额与订阅用量，支持配置自定义 Provider。"
 }

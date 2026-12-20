@@ -21,7 +21,13 @@ const stepfunPlan = {
     state: 'known',
     allowed: true,
     windows: [],
-    credit_buckets: [{ type: 'subscription', total: 100_000_000, remaining: 97_640_000, used_percent: 2.36 }],
+    credit_buckets: [{
+      type: 'subscription',
+      total: 100_000_000,
+      remaining: 97_640_000,
+      used_percent: 2.36,
+      resets_at_ms: 1_750_000_000_000,
+    }],
   },
 };
 
@@ -115,8 +121,21 @@ test('StepFun 账单与真实套餐响应会进入通用块结构', async () => 
   assert.equal(plan.totalText, null);
   assert.equal(plan.remainingText, null);
   assert.match(state.summary.map((segment) => segment.text).join(' '), /剩 97\.64%/);
-  assert.equal(state.blocks.at(-1).id, 'plan-period');
-  assert.equal(state.blocks.at(-1).type, 'period');
+  assert.deepEqual(state.blocks.map((block) => block.id), [
+    'balance',
+    'plan',
+    'plan-subscription',
+    'plan-period',
+    'plan-subscription-reset',
+    'plan-expires',
+  ]);
+  assert.equal(state.blocks.find((block) => block.id === 'plan-period').type, 'period');
+  assert.equal(state.blocks.find((block) => block.id === 'plan-subscription-reset').type, 'time');
+  assert.equal(state.blocks.find((block) => block.id === 'plan-subscription-reset').timestamp, 1_750_000_000_000);
+  assert.equal(state.blocks.find((block) => block.id === 'plan-subscription-reset').label, '重置');
+  assert.equal(state.blocks.find((block) => block.id === 'plan-expires').type, 'time');
+  assert.equal(state.blocks.find((block) => block.id === 'plan-expires').label, '到期');
+  assert.equal(state.blocks.find((block) => block.id === 'plan-expires').timestamp, 1_800_000_000_000);
 });
 
 test('OpenCode Go 返回三组窗口且 pill 使用月剩余百分比', async () => {
@@ -188,7 +207,11 @@ test('StepFun 同一到期时间只展示一次，未返回套餐名不编造', 
   assert.equal(state.status, 'ok');
   assert.equal(state.blocks.some((block) => block.id === 'plan'), false);
   assert.equal(state.blocks.some((block) => block.id === 'plan-expires'), false);
-  assert.equal(state.blocks.find((block) => block.id === 'plan-subscription').expiresAt, 1_800_000_000_000);
+  assert.equal(state.blocks.find((block) => block.id === 'plan-subscription').expiresAt, null);
+  const expiry = state.blocks.find((block) => block.id === 'plan-subscription-expires');
+  assert.equal(expiry.type, 'time');
+  assert.equal(expiry.timestamp, 1_800_000_000_000);
+  assert.equal(state.blocks.indexOf(expiry) > state.blocks.findIndex((block) => block.id === 'plan-period'), true);
 });
 
 test('StepFun 有效套餐没有可用窗口时给出未返回提示', async () => {

@@ -10,7 +10,7 @@ export const PROVIDERS = Object.freeze({
   }),
   stepfun: Object.freeze({
     id: 'stepfun',
-    name: '阶跃星辰',
+    name: 'StepFun',
     baseUrl: 'https://api.stepfun.com',
     envKeys: Object.freeze(['STEPFUN_API_KEY', 'STEP_API_KEY']),
   }),

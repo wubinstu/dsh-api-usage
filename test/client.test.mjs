@@ -255,14 +255,15 @@ test('状态条遵循原生可收缩 pill 布局且不撑开 dock', () => {
 test('进度条与详情样式区分状态色并保留紧凑网格', () => {
   assert.match(source, /\.dau_details dd\.dau_ok, \.dau_metric_value\.dau_ok \{ color:var\(--dsw-alias-state-success-primary\); \}/);
   assert.match(source, /\.dau_bar_fill\.dau_warn \{ background:var\(--dsw-alias-state-warn-primary\); \}/);
-  assert.match(source, /\.dau_metric_details \{ display:flex; flex-direction:column;/);
+  assert.match(source, /\.dau_details \{ display:grid; grid-template-columns:minmax\(76px, auto\) minmax\(0, 1fr\);/);
+  assert.match(source, /\.dau_details dd \{ color:var\(--dsw-alias-label-secondary\); font-variant-numeric:tabular-nums; text-align:right;/);
   assert.match(source, /const mainLabel = block\.unlimited \? '额度' : block\.primary === 'left' \? '剩余' : '已用';/);
   assert.match(source, /leftPercent/);
   assert.match(source, /right/);
   assert.doesNotMatch(source, /dsu_/);
 });
 
-test('面板标题与刷新信息位于分隔线上方，StepFun 额度单行显示并带峰谷时段', () => {
+test('面板标题仅显示 Provider 名称，StepFun 详情左右对齐且峰谷在重置到期之前', () => {
   const now = Date.parse('2026-12-20T12:28:00+08:00');
   const period = {
     kind: 'off-peak',
@@ -279,7 +280,7 @@ test('面板标题与刷新信息位于分隔线上方，StepFun 额度单行显
     providers: [
       {
         id: 'stepfun',
-        name: '阶跃星辰',
+        name: 'StepFun',
         source: 'builtin',
         status: 'ok',
         blocks: [
@@ -300,8 +301,27 @@ test('面板标题与刷新信息位于分隔线上方，StepFun 额度单行显
             limited: false,
           },
           { id: 'plan-period', type: 'period', period },
+          {
+            id: 'plan-subscription-reset',
+            type: 'time',
+            label: '重置',
+            timestamp: Date.parse('2026-12-24T10:00:00+08:00'),
+            expiredText: '即将重置',
+            tone: 'na',
+          },
+          {
+            id: 'plan-subscription-expires',
+            type: 'time',
+            label: '到期',
+            timestamp: Date.parse('2026-12-24T10:45:00+08:00'),
+            expiredText: '已到期',
+            tone: 'na',
+          },
         ],
-        summary: [{ blockId: 'balance', text: '¥0.00', tone: 'err' }],
+        summary: [
+          { blockId: 'balance', text: '¥0.00', tone: 'err' },
+          { blockId: 'plan-subscription', text: '用 93.42M 剩 98.83%', tone: 'ok' },
+        ],
       },
       {
         id: 'opencode-go',
@@ -328,7 +348,7 @@ test('面板标题与刷新信息位于分隔线上方，StepFun 额度单行显
   const react = fakeReact([true, payload, false, '', now, now]);
   const registered = loadPlugin(react);
   const slot = registered.component({
-    useProjection: () => ({ next: { provider: 'opencode-go', model: 'deepseek-v4.1-flash' } }),
+    useProjection: () => ({ next: { provider: 'stepfun', model: 'step-3' } }),
     useDocumentPortal: () => 'document-portal',
   });
   const tree = expandNode(slot.type(slot.props), react);
@@ -339,22 +359,45 @@ test('面板标题与刷新信息位于分隔线上方，StepFun 额度单行显
     ['dau_title', 'dau_meta', 'dau_title_rule'],
   );
 
+  const pill = findElement(tree, (node) => node.type === 'button' && node.props.className === 'dau_pill');
+  assert.ok(pill);
+  assert.match(pill.props['aria-label'], /^StepFun ¥0\.00 用 93\.42M 剩 98\.83%/);
+
+  const stepfunSection = findElement(tree, (node) => node.props?.className === 'dau_section'
+    && collectText(node).includes('StepFun'));
+  assert.ok(stepfunSection);
+  const stepfunTitle = findElement(stepfunSection, (node) => node.props?.className === 'dau_section_title');
+  assert.equal(collectText(stepfunTitle), 'StepFun');
+  const opencodeSection = findElement(tree, (node) => node.props?.className === 'dau_section'
+    && collectText(node).includes('OpenCode Go'));
+  assert.ok(opencodeSection);
+  const opencodeTitle = findElement(opencodeSection, (node) => node.props?.className === 'dau_section_title');
+  assert.equal(collectText(opencodeTitle), 'OpenCode Go');
+
   const metric = findElement(tree, (node) => node.props?.className === 'dau_metric'
     && collectText(node).includes('订阅额度'));
   assert.ok(metric);
   assert.match(collectText(metric), /用 93\.42M 剩 98\.83%/);
   assert.doesNotMatch(collectText(metric), /已用/);
   assert.doesNotMatch(collectText(metric), /7,906\.58M/);
+  assert.doesNotMatch(collectText(metric), /重置|到期/);
 
-  const periodRows = findElement(tree, (node) => node.props?.className === 'dau_details'
+  const stepfunText = collectText(stepfunSection);
+  assert.ok(stepfunText.indexOf('峰谷时段') >= 0);
+  assert.ok(stepfunText.indexOf('峰谷时段') < stepfunText.indexOf('重置'));
+  assert.ok(stepfunText.indexOf('距切换') < stepfunText.indexOf('到期'));
+  assert.doesNotMatch(stepfunText, /重置：|到期：/);
+  const detailRows = findElement(stepfunSection, (node) => node.props?.className === 'dau_details'
     && collectText(node).includes('峰谷时段'));
-  assert.ok(periodRows);
-  assert.match(collectText(periodRows), /峰谷时段低谷（周末）/);
-  assert.match(collectText(periodRows), /距切换20小时 32分（转高峰）/);
+  assert.ok(detailRows);
+  assert.match(collectText(detailRows), /峰谷时段低谷（周末）/);
+  assert.match(collectText(detailRows), /距切换20小时 32分（转高峰）/);
+  assert.match(collectText(detailRows), /重置\d{2}\/\d{2} \d{2}:\d{2}（还有 /);
+  assert.match(collectText(detailRows), /到期\d{2}\/\d{2} \d{2}:\d{2}（还有 /);
 
-  const resetRows = findElement(tree, (node) => node.props?.className === 'dau_metric_details'
+  const resetRows = findElement(opencodeSection, (node) => node.props?.className === 'dau_details'
     && collectText(node).includes('重置'));
   assert.ok(resetRows);
   assert.doesNotMatch(collectText(resetRows), /2027/);
-  assert.match(collectText(resetRows), /重置：\d{2}\/\d{2} \d{2}:\d{2}/);
+  assert.match(collectText(resetRows), /重置\d{2}\/\d{2} \d{2}:\d{2}/);
 });
