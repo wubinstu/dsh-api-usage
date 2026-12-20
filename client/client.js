@@ -18,11 +18,13 @@ window.__ModuleLoader__.load({
 .dau_summary { font-variant-numeric:tabular-nums; }
 .dau_sep { color:var(--dsw-alias-separator-primary); margin:0 6px; }
 .dau_panel { position:fixed; z-index:1100; box-sizing:border-box; width:max-content; min-width:min(320px, calc(100vw - 24px)); max-width:min(460px, calc(100vw - 24px)); padding:16px; border:0; border-radius:var(--dsw-radius-lg); background:var(--dsw-specific-menu); backdrop-filter:var(--dsw-menu-backdrop-filter); --dsw-elevation-stroke-color:var(--dsw-alias-border-l1); box-shadow:var(--dsw-elevation-prominent); font-size:12px; line-height:18px; color:var(--dsw-alias-label-secondary); cursor:default; max-height:calc(100dvh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px))); overflow-x:hidden; overflow-y:auto; --dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2); --dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2); position-area:none; top:max(12px, var(--dsh-frame-overlay-top, 12px)); bottom:calc(anchor(top) + 8px); left:anchor(left); right:12px; position-try-fallbacks:--dau-window,--dau-opposite,--dau-wide-opposite,--dau-tall,--dau-viewport; align-self:end; justify-self:start; height:fit-content; min-height:0; margin:0; }
+.dau_panel:focus { outline:none; }
 .dau_title { display:flex; align-items:center; justify-content:space-between; gap:16px; margin-bottom:8px; color:var(--dsw-alias-label-primary); font-weight:500; }
 .dau_title_label { display:inline-flex; align-items:center; gap:6px; min-width:0; }
 .dau_title_label svg { width:14px; height:14px; flex:none; }
 .dau_title_rule { margin-bottom:10px; border-top:0.5px solid var(--dsw-alias-border-l2); }
 .dau_meta { margin-bottom:12px; color:var(--dsw-alias-label-tertiary); font-size:11px; overflow-wrap:anywhere; }
+.dau_sr { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0, 0, 0, 0); white-space:nowrap; border:0; }
 .dau_refresh { border:0; border-radius:var(--dsw-radius-sm); background:transparent; color:var(--dsw-alias-label-secondary); padding:2px 6px; font:inherit; font-size:11px; cursor:pointer; }
 @media (hover: hover) { .dau_refresh:hover { background:var(--dsw-alias-interactive-bg-hover); } }
 .dau_refresh:disabled { opacity:.55; cursor:default; }
@@ -32,6 +34,7 @@ window.__ModuleLoader__.load({
 .dau_empty { padding:8px 0; color:var(--dsw-alias-label-tertiary); }
 .dau_section + .dau_section { margin-top:14px; padding-top:12px; border-top:0.5px solid var(--dsw-alias-border-l2); }
 .dau_section_title { display:flex; align-items:baseline; justify-content:space-between; gap:16px; margin-bottom:8px; color:var(--dsw-alias-label-primary); font-weight:500; }
+.dau_section_title > span:first-child { min-width:0; overflow-wrap:anywhere; }
 .dau_section_value { display:inline-flex; flex-wrap:wrap; justify-content:flex-end; gap:0 8px; min-width:0; font-variant-numeric:tabular-nums; text-align:right; }
 .dau_badge { margin-left:6px; padding:0 5px; border:0.5px solid var(--dsw-alias-border-l2); border-radius:3px; color:var(--dsw-alias-label-tertiary); font-size:10px; line-height:16px; vertical-align:middle; }
 .dau_notice { margin:0 0 6px; color:var(--dsw-alias-state-warn-primary); font-size:11px; line-height:16px; overflow-wrap:anywhere; }
@@ -42,7 +45,8 @@ window.__ModuleLoader__.load({
 .dau_metric { margin-top:10px; }
 .dau_metric + .dau_details { margin-top:8px; }
 .dau_metric_head { display:flex; align-items:baseline; justify-content:space-between; gap:16px; }
-.dau_metric_label { color:var(--dsw-alias-label-tertiary); }
+.dau_metric_head > span { min-width:0; }
+.dau_metric_label { color:var(--dsw-alias-label-tertiary); overflow-wrap:anywhere; }
 .dau_metric_value { color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; text-align:right; }
 .dau_bar { height:6px; margin-top:6px; border-radius:999px; background:var(--dsw-alias-border-l2); overflow:hidden; }
 .dau_bar_fill { height:100%; border-radius:inherit; background:var(--dsw-alias-label-tertiary); }
@@ -94,10 +98,8 @@ window.__ModuleLoader__.load({
       if (!current) return null;
       const providerId = String(current.provider || '').toLowerCase();
       if (providerId) {
-        const exact = list.find((provider) => String(provider.id || '').toLowerCase() === providerId);
-        if (exact) return exact;
-        const matched = list.find((provider) => (provider.matches?.providers || []).some((pattern) => globMatch(pattern, providerId)));
-        return matched || null;
+        return list.find((provider) => String(provider.id || '').toLowerCase() === providerId
+          || (provider.matches?.providers || []).some((pattern) => globMatch(pattern, providerId))) || null;
       }
       const model = String(current.model || '').toLowerCase();
       if (!model) return null;
@@ -189,6 +191,8 @@ window.__ModuleLoader__.load({
       const [open, setOpen] = React.useState(false);
       const rootRef = React.useRef(null);
       const panelRef = React.useRef(null);
+      const triggerRef = React.useRef(null);
+      const restoreFocusRef = React.useRef(false);
       const id = React.useId().replace(/[^\w-]/g, '');
       const anchorName = `--dau-${id}`;
       const panelId = `dsh-api-usage-panel-${id}`;
@@ -197,9 +201,14 @@ window.__ModuleLoader__.load({
         if (!open) return;
         const isInside = (target) => typeof Node !== 'undefined' && target instanceof Node
           && (rootRef.current?.contains(target) === true || panelRef.current?.contains(target) === true);
-        const onPointerDown = (event) => { if (!isInside(event.target)) setOpen(false); };
-        const onClick = (event) => { if (!isInside(event.target)) setOpen(false); };
-        const onKeyDown = (event) => { if (event.key === 'Escape') setOpen(false); };
+        const onPointerDown = (event) => { if (!isInside(event.target)) { restoreFocusRef.current = false; setOpen(false); } };
+        const onClick = (event) => { if (!isInside(event.target)) { restoreFocusRef.current = false; setOpen(false); } };
+        const onKeyDown = (event) => {
+          if (event.key === 'Escape') {
+            restoreFocusRef.current = true;
+            setOpen(false);
+          }
+        };
         document.addEventListener('pointerdown', onPointerDown, true);
         document.addEventListener('click', onClick, true);
         document.addEventListener('keydown', onKeyDown);
@@ -210,7 +219,18 @@ window.__ModuleLoader__.load({
         };
       }, [open]);
 
-      return { open, setOpen, rootRef, panelRef, anchorName, panelId };
+      React.useEffect(() => {
+        if (open) {
+          panelRef.current?.focus();
+          return;
+        }
+        if (restoreFocusRef.current) {
+          restoreFocusRef.current = false;
+          triggerRef.current?.focus();
+        }
+      }, [open]);
+
+      return { open, setOpen, rootRef, panelRef, triggerRef, anchorName, panelId };
     }
 
     function periodRows(period, now, keyPrefix) {
@@ -339,10 +359,12 @@ window.__ModuleLoader__.load({
       const now = useNow();
       const providers = Array.isArray(data?.providers) ? data.providers : [];
       const time = data?.fetchedAt ? new Date(data.fetchedAt).toLocaleTimeString('zh-CN', { hour12: false }) : '—';
+      const errorNote = requestError ? (data ? '更新失败，显示缓存' : '查询失败') : '';
       return h(Portal, null,
         h('div', {
           id: panelId,
           ref: panelRef,
+          tabIndex: -1,
           className: 'dau_panel',
           role: 'dialog',
           'aria-label': 'API 用量',
@@ -352,8 +374,9 @@ window.__ModuleLoader__.load({
             h('span', { className: 'dau_title_label' }, h(ApiIcon), 'API 用量'),
             h('button', { className: 'dau_refresh', type: 'button', onClick: onRefresh, disabled: loading }, loading ? '刷新中' : '刷新')),
           h('div', { className: 'dau_title_rule', 'aria-hidden': true }),
-          h('div', { className: 'dau_meta', role: 'status', 'aria-live': 'polite' },
-            `每 60 秒刷新 · 更新于 ${time}${requestError ? ' · 更新失败，显示缓存' : ''}`),
+          h('div', { className: 'dau_meta' },
+            `每 60 秒刷新 · 更新于 ${time}${errorNote ? ` · ${errorNote}` : ''}`),
+          h('div', { className: 'dau_sr', role: 'status', 'aria-live': 'polite' }, errorNote),
           data ? h(ConfigErrors, { errors: data.configErrors }) : null,
           data
             ? providers.length > 0
@@ -437,7 +460,7 @@ window.__ModuleLoader__.load({
       const baseText = selected
         ? `${selected.name}${selectedSummary ? ` ${selectedSummary}` : ''}${periodText}`
         : 'API 用量';
-      const fullText = `${baseText}${requestError ? ' · 更新失败，显示缓存' : ''}`;
+      const fullText = `${baseText}${requestError ? (data ? ' · 更新失败，显示缓存' : ' · 查询失败') : ''}`;
 
       return h('span', {
         ref: dialog.rootRef,
@@ -447,6 +470,7 @@ window.__ModuleLoader__.load({
       },
         h('style', null, CSS),
         h('button', {
+          ref: dialog.triggerRef,
           className: 'dau_pill',
           type: 'button',
           'aria-haspopup': 'dialog',

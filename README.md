@@ -167,11 +167,11 @@ StepFun 目前没有可用的峰谷资格字段，因此只对 DeepSeek 显示�
 
 ### 配置字段
 
-- `id`：唯一标识，小写字母 / 数字 / `-` / `_`，不能与内置 Provider 冲突。
+- `id`：唯一标识，小写字母 / 数字 / `-` / `_`，不能与内置 Provider 或其匹配别名冲突。
 - `name`：界面显示名称。
 - `order`：排序，数值越小越靠前；内置 Provider 分别为 DeepSeek 10、StepFun 20、OpenCode Go 30。
-- `match.providers` / `match.models`：用于状态条匹配当前模型选择，支持 `*` 通配符；`providers` 会自动包含 `id` 本身。
-- `keys`：凭据引用名数组，至少一个才会标记为需要 Key。
+- `match.providers` / `match.models`：用于状态条匹配当前模型选择，支持 `*` 通配符；`providers` 为主并按 `order` 取首个匹配项，会自动包含 `id` 本身，`models` 仅在没有 provider 时作为回退。
+- `keys`：凭据引用名数组；只有请求实际使用 `{{key}}` 或 `auth: "bearer"` 时才会解析 Key。
 - `requests`：1–8 个请求。字段支持 `url`、`method`（默认 `GET`，可选 `POST`）、`headers`、`body`、`auth`（`bearer` 默认 / `none`）、`timeoutMs`。
 - 模板只允许 `{{key}}`，可用于 URL、请求头和 JSON body；`auth: "bearer"` 时不要自定义 `Authorization` 头。
 - `blocks`：最多 24 个展示块，`id` 唯一。

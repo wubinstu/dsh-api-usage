@@ -35,12 +35,22 @@ export function parseOpenCodeGoUsage(json) {
   return rows.length > 0 ? rows : null;
 }
 
+function displayDigits(value) {
+  const number = Number(value);
+  if (!Number.isFinite(number)) return 0;
+  return Number.isInteger(Number(number.toFixed(1))) ? 0 : 1;
+}
+
 function feedSummary(rows) {
-  const monthly = rows.find((row) => row.key === 'monthly' && row.leftPercent !== null);
-  const row = monthly || rows.find((candidate) => candidate.leftPercent !== null);
-  if (!row) return [];
-  const text = `${monthly ? '月' : ''}剩 ${formatPercent(row.leftPercent, 0)}`;
-  return [{ blockId: `opencode-${row.key}`, text, tone: row.limited ? 'err' : planLevel(row.leftPercent) }];
+  const monthly = rows.find((row) => row.key === 'monthly');
+  if (!monthly || monthly.leftPercent === null) {
+    return [{ blockId: 'opencode-monthly', text: '月剩 —', tone: 'na' }];
+  }
+  return [{
+    blockId: 'opencode-monthly',
+    text: `月剩 ${formatPercent(monthly.leftPercent, displayDigits(monthly.leftPercent))}`,
+    tone: monthly.limited ? 'err' : planLevel(monthly.leftPercent),
+  }];
 }
 
 export const opencodeGoProvider = {
@@ -71,7 +81,7 @@ export const opencodeGoProvider = {
         usedPercent: row.usedPercent,
         leftPercent: row.leftPercent,
         primary: 'used',
-        percentDigits: 0,
+        percentDigits: displayDigits(row.leftPercent),
         tone: row.limited ? 'err' : planLevel(row.leftPercent),
         usedText: null,
         totalText: null,

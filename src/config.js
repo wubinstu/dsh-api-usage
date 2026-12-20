@@ -11,7 +11,10 @@ import {
 import { errorMessage, fetchJson } from './http.js';
 import { BUILTIN_PROVIDERS } from './providers/index.js';
 
-const BUILTIN_IDS = new Set(BUILTIN_PROVIDERS.map((provider) => provider.id));
+const BUILTIN_IDS = new Set(BUILTIN_PROVIDERS.flatMap((provider) => [
+  provider.id,
+  ...(provider.matches?.providers || []),
+]).map((value) => String(value).toLowerCase()));
 const ID_PATTERN = /^[a-z0-9][a-z0-9_-]{0,47}$/;
 const KEY_REF_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const HEADER_NAME_PATTERN = /^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/;
@@ -83,7 +86,7 @@ function scanTemplates(value, label, state) {
 function renderTemplate(value, key, mode = 'raw') {
   if (typeof value === 'string') {
     const replacement = mode === 'url' ? encodeURIComponent(key || '') : (key || '');
-    return value.replace(/\{\{key\}\}/g, replacement);
+    return value.replace(/\{\{key\}\}/g, () => replacement);
   }
   if (Array.isArray(value)) return value.map((item) => renderTemplate(item, key, mode));
   if (isPlainObject(value)) {
@@ -365,7 +368,7 @@ function compileProvider(rawProvider, index, seenIds) {
 
   const id = nonEmptyString(rawProvider.id, `${label}.id`, 48);
   if (!ID_PATTERN.test(id)) fail(`${label}.id 只能包含小写字母、数字、- 和 _，且以字母或数字开头`);
-  if (BUILTIN_IDS.has(id)) fail(`${label}.id "${id}" 与内置 provider 冲突`);
+  if (BUILTIN_IDS.has(id)) fail(`${label}.id "${id}" 与内置 provider 或别名冲突`);
   if (seenIds.has(id)) fail(`${label}.id "${id}" 重复`);
   const name = nonEmptyString(rawProvider.name, `${label}.name`, 80);
 
@@ -668,9 +671,10 @@ async function queryCustomProvider(compiled, key, fetchImpl) {
 
   const notices = results.filter((result) => !result.ok).map((result) => `请求 ${result.name} 失败：${result.error}`);
   if (!results.some((result) => result.ok)) {
+    const failed = results.find((result) => !result.ok);
     return {
       status: 'error',
-      error: results.find((result) => !result.ok)?.error || '请求失败',
+      error: failed ? `请求 ${failed.name} 失败：${failed.error}` : '请求失败',
       notices: notices.slice(1),
       blocks: [],
       summary: [],
@@ -686,7 +690,7 @@ async function queryCustomProvider(compiled, key, fetchImpl) {
     const failed = results.find((result) => !result.ok);
     return {
       status: failed ? 'error' : 'unavailable',
-      error: failed ? failed.error : '接口未返回可识别的数据',
+      error: failed ? `请求 ${failed.name} 失败：${failed.error}` : '接口未返回可识别的数据',
       notices: failed ? notices.slice(1) : notices,
       blocks: [],
       summary: [],

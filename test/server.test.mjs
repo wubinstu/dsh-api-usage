@@ -126,7 +126,7 @@ test('OpenCode Go 返回三组窗口且 pill 使用月剩余百分比', async ()
   assert.equal(state.blocks[2].resetsAt, Date.parse('2027-01-19T08:20:02.000Z'));
 });
 
-test('OpenCode Go 限流状态使用错误文案 tím 但仍保留已知百分比', async () => {
+test('OpenCode Go 限流状态使用错误文案但仍保留已知百分比', async () => {
   const state = await queryProvider('opencode-go', 'secret', async () => response({
     usage: { monthly: { status: 'rate-limited', percent: 100, resetsAt: '2027-01-19T08:20:02.000Z' } },
   }));
@@ -134,6 +134,69 @@ test('OpenCode Go 限流状态使用错误文案 tím 但仍保留已知百分�
   assert.equal(state.blocks[0].limited, true);
   assert.equal(state.blocks[0].tone, 'err');
   assert.equal(state.summary[0].text, '月剩 0%');
+});
+
+test('OpenCode Go 缺少月度窗口时 pill 显示月剩 — 而不回退到其他窗口', async () => {
+  const state = await queryProvider('opencode-go', 'secret', async () => response({
+    usage: {
+      rolling: { status: 'ok', percent: 2, resetsAt: '2026-12-20T07:53:35.000Z' },
+      weekly: { status: 'ok', percent: 5, resetsAt: '2026-12-21T00:00:00.000Z' },
+    },
+  }));
+  assert.equal(state.status, 'ok');
+  assert.equal(state.summary[0].blockId, 'opencode-monthly');
+  assert.equal(state.summary[0].text, '月剩 —');
+  assert.equal(state.summary[0].tone, 'na');
+  assert.deepEqual(state.blocks.map((block) => block.id), ['opencode-rolling', 'opencode-weekly']);
+});
+
+test('OpenCode Go 小数剩余百分比保留 1 位，不抬高为整数', async () => {
+  const state = await queryProvider('opencode-go', 'secret', async () => response({
+    usage: { monthly: { status: 'ok', percent: 0.4, resetsAt: '2027-01-19T08:20:02.000Z' } },
+  }));
+  assert.equal(state.blocks[0].percentDigits, 1);
+  assert.equal(state.summary[0].text, '月剩 99.6%');
+});
+
+test('StepFun 同一到期时间只展示一次，未返回套餐名不编造', async () => {
+  const state = await queryProvider('stepfun', 'secret', async (url) => {
+    if (url.endsWith('/v1/accounts')) return response({ balance: '44.33' });
+    return response({
+      schema_version: 1,
+      scope: 'personal_account',
+      plan: { state: 'known', family: 'token', subscription: { expires_at_ms: 1_800_000_000_000 } },
+      quota: {
+        state: 'known',
+        allowed: true,
+        windows: [],
+        credit_buckets: [{
+          type: 'subscription',
+          total: 100_000_000,
+          remaining: 50_000_000,
+          used_percent: 50,
+          expires_at_ms: 1_800_000_000_000,
+        }],
+      },
+    });
+  });
+  assert.equal(state.status, 'ok');
+  assert.equal(state.blocks.some((block) => block.id === 'plan'), false);
+  assert.equal(state.blocks.some((block) => block.id === 'plan-expires'), false);
+  assert.equal(state.blocks.find((block) => block.id === 'plan-subscription').expiresAt, 1_800_000_000_000);
+});
+
+test('StepFun 有效套餐没有可用窗口时给出未返回提示', async () => {
+  const state = await queryProvider('stepfun', 'secret', async (url) => {
+    if (url.endsWith('/v1/accounts')) return response({ balance: '44.33' });
+    return response({
+      schema_version: 1,
+      scope: 'personal_account',
+      plan: { state: 'known', family: 'coding', name: 'Coding Plan' },
+      quota: { state: 'known', allowed: true, windows: [] },
+    });
+  });
+  assert.equal(state.status, 'ok');
+  assert.match(state.notices.join(' '), /Step Plan：用量未返回/);
 });
 
 test('看板并发刷新共享一次抓取并按配置顺序返回', async () => {

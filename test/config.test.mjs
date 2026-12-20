@@ -146,7 +146,68 @@ test('配置校验会报告未知字段、模板、引用和重复 provider', ()
   assert.match(compiled.errors[0], /未知字段 bogus/);
   assert.match(compiled.errors[1], /不支持的模板变量/);
   assert.match(compiled.errors[2], /不存在的 block/);
-  assert.match(compiled.errors[3], /与内置 provider 冲突/);
+  assert.match(compiled.errors[3], /与内置 provider 或别名冲突/);
+});
+
+test('自定义 provider id 不能占用内置 Provider 的匹配别名', () => {
+  const compiled = compileConfig({
+    version: 1,
+    providers: ['deepseek-official', 'stepfun-official'].map((id) => ({
+      id,
+      name: id,
+      requests: { req: { url: `https://api.${id}.test`, auth: 'none' } },
+      blocks: [{ id: 'x', type: 'text', label: 'X', value: 'req.value' }],
+    })),
+  });
+  assert.equal(compiled.providers.length, 0);
+  assert.equal(compiled.errors.length, 2);
+  assert.match(compiled.errors[0], /与内置 provider 或别名冲突/);
+});
+
+test('API Key 中的 $ 字符不会展开模板替换', async () => {
+  const compiled = compileConfig({
+    version: 1,
+    providers: [{
+      id: 'dollar',
+      name: 'Dollar',
+      keys: ['DOLLAR_KEY'],
+      requests: {
+        req: {
+          url: 'https://api.dollar.test',
+          headers: { 'X-Api-Key': '{{key}}' },
+          auth: 'none',
+        },
+      },
+      blocks: [{ id: 'x', type: 'text', label: 'X', value: 'req.value' }],
+    }],
+  });
+  assert.deepEqual(compiled.errors, []);
+  const result = await compiled.providers[0].query({
+    key: 'x$&y$1$`',
+    fetchImpl: async (url, init) => {
+      assert.equal(init.headers['X-Api-Key'], 'x$&y$1$`');
+      return response({ value: 'ok' });
+    },
+  });
+  assert.equal(result.status, 'ok');
+});
+
+test('全部请求失败时错误信息保留首个请求名称', async () => {
+  const compiled = compileConfig({
+    version: 1,
+    providers: [{
+      id: 'fails',
+      name: 'Fails',
+      requests: { broken: { url: 'https://api.fail.test', auth: 'none' } },
+      blocks: [{ id: 'x', type: 'text', label: 'X', value: 'broken.value' }],
+    }],
+  });
+  const result = await compiled.providers[0].query({
+    key: '',
+    fetchImpl: async () => response({}, 403),
+  });
+  assert.equal(result.status, 'error');
+  assert.match(result.error, /请求 broken 失败：接口返回 403/);
 });
 
 test('读取不存在配置文件是空结果，损坏 JSON 会报错', () => {

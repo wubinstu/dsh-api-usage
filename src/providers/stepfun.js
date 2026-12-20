@@ -43,16 +43,6 @@ function planBlocks(plan) {
       timestamp: null,
       tone: 'na',
     });
-  } else {
-    blocks.push({
-      id: 'plan',
-      type: 'text',
-      label: '套餐',
-      value: 'Step Plan',
-      format: 'text',
-      timestamp: null,
-      tone: 'na',
-    });
   }
   for (const row of plan.rows) {
     blocks.push({
@@ -73,7 +63,7 @@ function planBlocks(plan) {
       limited: false,
     });
   }
-  if (plan.expiresAt) {
+  if (plan.expiresAt && !plan.rows.some((row) => row.expiresAt === plan.expiresAt)) {
     blocks.push({
       id: 'plan-expires',
       type: 'text',
@@ -168,14 +158,23 @@ export const stepfunProvider = {
     } else {
       hasData = true;
       blocks.push(...planBlocks(plan));
+      if (plan.rows.length === 0) {
+        failures.push({ source: 'Step Plan', message: '用量未返回' });
+      }
       const planSegment = planSummary(plan);
       if (planSegment) summary.push(planSegment);
     }
 
     if (!hasData) {
-      const first = failures[0]?.message || '接口未返回可用数据';
+      const first = failures[0];
       const notices = failures.slice(1).map((failure) => `${failure.source}：${failure.message}`);
-      return { status: 'error', error: first, notices, blocks: [], summary: [] };
+      return {
+        status: 'error',
+        error: first ? `${first.source}：${first.message}` : '接口未返回可用数据',
+        notices,
+        blocks: [],
+        summary: [],
+      };
     }
 
     return {

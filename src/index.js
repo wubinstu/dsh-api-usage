@@ -228,8 +228,8 @@ function sendJson(res, status, body) {
 export function apply(ctx) {
   const dashboard = createDashboard(ctx);
   ctx.effect(() => {
-    void dashboard.refresh();
-    const timer = setInterval(() => { void dashboard.refresh(); }, REFRESH_INTERVAL_MS);
+    void dashboard.refresh().catch(() => {});
+    const timer = setInterval(() => { void dashboard.refresh().catch(() => {}); }, REFRESH_INTERVAL_MS);
     return () => clearInterval(timer);
   });
 

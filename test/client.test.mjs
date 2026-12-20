@@ -218,6 +218,19 @@ test('支持 Escape 与 pointerdown/click 关闭并正确清理监听器', () =>
   assert.match(source, /event\.key === 'Escape'/);
 });
 
+test('打开时聚焦面板，Escape 关闭后还原到触发按钮', () => {
+  assert.match(source, /triggerRef = React\.useRef\(null\)/);
+  assert.match(source, /panelRef\.current\?\.focus\(\)/);
+  assert.match(source, /triggerRef\.current\?\.focus\(\)/);
+  assert.match(source, /restoreFocusRef\.current = true/);
+  assert.match(source, /tabIndex: -1/);
+});
+
+test('刷新时间不进入 live region，查询错误由独立状态区播报', () => {
+  assert.match(source, /className: 'dau_sr', role: 'status', 'aria-live': 'polite'/);
+  assert.doesNotMatch(source, /className: 'dau_meta', role: 'status'/);
+});
+
 test('状态条遵循原生可收缩 pill 布局且不撑开 dock', () => {
   assert.doesNotMatch(source, /dsu_dot|renderLogo/);
   assert.match(source, /\.dau_anchor \{ display:inline-flex; min-width:0;/);
