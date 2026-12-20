@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0.0
+
+- 面板升级为可配置网格卡片：首次使用（含旧版升级）为空 `1×1` 面板，不迁移旧三格状态；最多 6 个 Provider，按数量自动布局为 `1×1` / `2×1` / `3×1` / `2×2` / `3×2`。
+- 新增 Provider 添加目录：整合内置 DeepSeek、StepFun、OpenCode Go、`providers.json` 有效自定义 Provider 以及 DSH `llm.listProviders()` 路由检测；显示 Key 与 DSH 路由可用状态，未检测到 Key 仍可添加，没有查询模板的 DSH Provider 不列出。
+- 新增卡片顺序与操作：前移 / 后移、移除、按位置临时编号（删除后顺延补位）、5 张卡片的空格及添加入口、6 张上限提示。
+- 状态条与面板一一对应：空面板显示 `无提供商` 入口；自动模式仅匹配已添加卡片，不匹配显示 `API 用量 · 未匹配`；支持手动固定胶囊、恢复自动、手动卡片移除后回自动；DeepSeek 匹配时保留峰谷标签。
+- 新增 `$DSH_HOME/api-usage/preferences.json` 偏好持久化（`selectedIds`、`pillMode`、`manualProviderId`），原子写入、严格校验、损坏回退并提示；仅查询已添加 Provider，不把 Key 或原始响应下发客户端。
+- 卡片标题只保留 Provider 名称；缺失 Provider 定义的占位卡片与胶囊不重复状态文案；为添加、移除、固定及选择操作补充按钮可访问名称与上限提示。
+- 更新 `package.json` 描述与 `check` 检查范围，补充偏好、目录检测、自动布局、排序、胶囊模式与状态文案测试。
+
 ## 1.0.2
 
 - 展开面板的提供商标题只保留名称（DeepSeek、StepFun、OpenCode Go），移除右侧重复摘要，摘要仍保留在状态条中。

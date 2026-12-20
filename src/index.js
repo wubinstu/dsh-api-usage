@@ -5,6 +5,13 @@ import { REFRESH_INTERVAL_MS, getDeepSeekPeriod, getStepFunPeriod } from './core
 import { errorMessage } from './http.js';
 import { loadCustomProviders } from './config.js';
 import { BUILTIN_PROVIDERS } from './providers/index.js';
+import {
+  PreferencesError,
+  defaultPreferences,
+  loadPreferences,
+  normalizePreferences,
+  writePreferences,
+} from './preferences.js';
 
 export {
   PROVIDERS,
@@ -27,11 +34,16 @@ export {
 } from './core.js';
 export { compileConfig, loadCustomProviders } from './config.js';
 export { BUILTIN_PROVIDERS, OPENCODE_GO_USAGE_URL, deepseekProvider, opencodeGoProvider, parseOpenCodeGoUsage, stepfunProvider } from './providers/index.js';
+export { MAX_SELECTED_PROVIDERS, defaultPreferences, loadPreferences, normalizePreferences, writePreferences } from './preferences.js';
 
 const dshHome = () => process.env.DSH_HOME || join(homedir(), '.dsh');
 
 export function defaultConfigPath() {
   return join(dshHome(), 'api-usage', 'providers.json');
+}
+
+export function defaultPreferencesPath() {
+  return join(dshHome(), 'api-usage', 'preferences.json');
 }
 
 function stripQuotes(value) {
@@ -121,7 +133,29 @@ export async function queryProvider(provider, key, fetchImpl = fetch) {
   return adapter.query({ key, fetchImpl });
 }
 
-function providerMeta(provider) {
+function providerDetection(provider, key, dshRoutes) {
+  const keyState = !provider.requiresKey ? 'not-required' : key ? 'found' : 'missing';
+  let dsh = 'unknown';
+  if (dshRoutes !== null) {
+    const aliases = provider.matches?.providers || [provider.id];
+    dsh = aliases.some((alias) => dshRoutes.has(String(alias).toLowerCase())) ? 'available' : 'unavailable';
+  }
+  return { key: keyState, dsh };
+}
+
+function catalogMeta(provider, detection) {
+  return {
+    id: provider.id,
+    name: provider.name,
+    order: provider.order,
+    source: provider.source,
+    requiresKey: Boolean(provider.requiresKey),
+    matches: provider.matches || { providers: [provider.id], models: [] },
+    detection,
+  };
+}
+
+function providerMeta(provider, detection = { key: 'unknown', dsh: 'unknown' }) {
   return {
     id: provider.id,
     name: provider.name,
@@ -133,12 +167,13 @@ function providerMeta(provider) {
     blocks: [],
     summary: [],
     matches: provider.matches,
+    detection,
   };
 }
 
-function normalizeProvider(provider, result) {
+function normalizeProvider(provider, result, detection) {
   return {
-    ...providerMeta(provider),
+    ...providerMeta(provider, detection),
     status: result?.status || 'ok',
     error: result?.error || null,
     notices: Array.isArray(result?.notices) ? result.notices : [],
@@ -147,45 +182,111 @@ function normalizeProvider(provider, result) {
   };
 }
 
+function missingProviderMeta(id) {
+  return {
+    id,
+    name: id,
+    order: Number.MAX_SAFE_INTEGER,
+    source: 'custom',
+    status: 'unavailable',
+    error: 'Provider 定义不可用',
+    notices: [],
+    blocks: [],
+    summary: [],
+    matches: { providers: [id], models: [] },
+    detection: { key: 'unknown', dsh: 'unknown' },
+    definitionMissing: true,
+  };
+}
+
+async function detectDshProviderRoutes(ctx) {
+  try {
+    const llm = ctx?.get?.('llm');
+    if (!llm || typeof llm.listProviders !== 'function') return null;
+    const providers = await llm.listProviders();
+    if (!Array.isArray(providers)) return null;
+    const routes = new Set();
+    for (const entry of providers) {
+      const id = typeof entry === 'string' ? entry : (entry?.id ?? entry?.provider);
+      if (typeof id === 'string' && id) routes.add(id.toLowerCase());
+    }
+    return routes;
+  } catch {
+    return null;
+  }
+}
+
 export function createDashboard(ctx, options = {}) {
   const resolveKey = options.resolveKey || createKeyResolver(ctx);
   const fetchImpl = options.fetchImpl || fetch;
   const configPath = options.configPath || defaultConfigPath();
+  const preferencesPath = options.preferencesPath || defaultPreferencesPath();
   let cache = {
     fetchedAt: null,
-    providers: BUILTIN_PROVIDERS.map(providerMeta),
+    providers: [],
+    catalog: [],
     configErrors: [],
+    preferences: defaultPreferences(),
+    preferencesError: null,
   };
   let inFlight = null;
+  let preferencesRevision = 0;
 
   async function refresh() {
-    if (inFlight) return inFlight;
-    inFlight = (async () => {
+    const revision = preferencesRevision;
+    if (inFlight && inFlight.revision === revision) return inFlight.promise;
+    const promise = (async () => {
       const custom = loadCustomProviders(configPath);
+      const preferenceResult = loadPreferences(preferencesPath);
+      const dshRoutes = await detectDshProviderRoutes(ctx);
       const adapters = [...BUILTIN_PROVIDERS, ...custom.providers].sort((first, second) => first.order - second.order);
-      const providers = await Promise.all(adapters.map(async (provider) => {
+      const keys = await Promise.all(adapters.map(async (provider) => {
         let key = '';
         if (provider.requiresKey) {
           try {
             key = await resolveKey(providerKeyRefs(provider)) || '';
-          } catch {
-            key = '';
-          }
-          if (!key) {
-            return { ...providerMeta(provider), status: 'no-key', error: '未找到 API Key' };
-          }
+          } catch { /* treat as missing without exposing the resolver error */ }
+        }
+        return key;
+      }));
+      const detections = adapters.map((provider, index) => providerDetection(provider, keys[index], dshRoutes));
+      const catalog = adapters.map((provider, index) => catalogMeta(provider, detections[index]));
+      const adaptersById = new Map(adapters.map((provider, index) => [
+        provider.id,
+        { provider, key: keys[index], detection: detections[index] },
+      ]));
+      const selectedIds = preferenceResult.preferences.selectedIds;
+      const providers = await Promise.all(selectedIds.map(async (id) => {
+        const entry = adaptersById.get(id);
+        if (!entry) return missingProviderMeta(id);
+        const { provider, key, detection } = entry;
+        if (provider.requiresKey && !key) {
+          return { ...providerMeta(provider, detection), status: 'no-key', error: '未找到 API Key' };
         }
         try {
           const result = await provider.query({ key, fetchImpl, refs: providerKeyRefs(provider), now: Date.now() });
-          return normalizeProvider(provider, result);
+          return normalizeProvider(provider, result, detection);
         } catch (error) {
-          return { ...providerMeta(provider), status: 'error', error: errorMessage(error) };
+          return { ...providerMeta(provider, detection), status: 'error', error: errorMessage(error) };
         }
       }));
-      cache = { fetchedAt: Date.now(), providers, configErrors: custom.errors };
+      // A preference save can land while older selected IDs are still being
+      // fetched. Never commit that stale snapshot over the newer saved state.
+      if (revision !== preferencesRevision) return cache;
+      cache = {
+        fetchedAt: Date.now(),
+        providers,
+        catalog,
+        configErrors: custom.errors,
+        preferences: preferenceResult.preferences,
+        preferencesError: preferenceResult.error,
+      };
       return cache;
-    })().finally(() => { inFlight = null; });
-    return inFlight;
+    })().finally(() => {
+      if (inFlight?.promise === promise) inFlight = null;
+    });
+    inFlight = { revision, promise };
+    return promise;
   }
 
   async function ensureFresh() {
@@ -214,11 +315,26 @@ export function createDashboard(ctx, options = {}) {
     return { ...state, providers };
   }
 
+  function savePreferences(raw) {
+    const preferences = writePreferences(preferencesPath, raw);
+    preferencesRevision += 1;
+    const existing = new Map((cache.providers || []).map((provider) => [provider.id, provider]));
+    cache = {
+      ...cache,
+      fetchedAt: null,
+      preferences,
+      preferencesError: null,
+      providers: preferences.selectedIds.map((id) => existing.get(id)).filter(Boolean),
+    };
+    return preferences;
+  }
+
   return {
     refresh,
     ensureFresh,
     snapshot: () => cache,
     liveState,
+    savePreferences,
   };
 }
 
@@ -229,6 +345,37 @@ function sendJson(res, status, body) {
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Content-Length', Buffer.byteLength(payload));
   res.end(payload);
+}
+
+const MAX_PREFERENCES_BODY_BYTES = 8192;
+
+function readRequestBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0;
+    let tooLarge = false;
+    req.on('data', (chunk) => {
+      if (tooLarge) return;
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+      size += buffer.length;
+      if (size > MAX_PREFERENCES_BODY_BYTES) {
+        tooLarge = true;
+        chunks.length = 0;
+        return;
+      }
+      chunks.push(buffer);
+    });
+    req.on('end', () => {
+      if (tooLarge) {
+        const error = new Error('请求体过大');
+        error.statusCode = 413;
+        reject(error);
+        return;
+      }
+      resolve(Buffer.concat(chunks).toString('utf8'));
+    });
+    req.on('error', reject);
+  });
 }
 
 export function apply(ctx) {
@@ -254,6 +401,39 @@ export function apply(ctx) {
           sendJson(res, 200, dashboard.liveState(state));
         } catch {
           sendJson(res, 500, { error: '刷新失败' });
+        }
+      },
+    }));
+
+    webCtx.effect(() => webCtx.webServer.register({
+      kind: 'exact',
+      path: '/dsh-api-usage/preferences',
+      auth: 'required',
+      async handler(req, res) {
+        if (req.method !== 'POST') {
+          sendJson(res, 405, { error: 'Method Not Allowed' });
+          return;
+        }
+        let body;
+        try {
+          const text = await readRequestBody(req);
+          try {
+            body = JSON.parse(text.replace(/^\uFEFF/, ''));
+          } catch {
+            sendJson(res, 400, { error: '请求体不是有效的 JSON' });
+            return;
+          }
+        } catch (error) {
+          if (error?.statusCode === 413) sendJson(res, 413, { error: error.message });
+          else sendJson(res, 400, { error: '无法读取请求体' });
+          return;
+        }
+        try {
+          const preferences = dashboard.savePreferences(body);
+          sendJson(res, 200, { preferences });
+        } catch (error) {
+          if (error instanceof PreferencesError) sendJson(res, 400, { error: error.message });
+          else sendJson(res, 500, { error: '保存偏好设置失败' });
         }
       },
     }));
