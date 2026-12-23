@@ -7,6 +7,7 @@ import {
   formatPercent,
   formatQuantity,
   getDeepSeekPeriod,
+  getGlmPeriod,
   getStepFunPeriod,
   globMatch,
   parseDeepSeekBalance,
@@ -145,6 +146,27 @@ test('StepFun 峰谷按北京时间周一至周五固定时段计算', () => {
   assert.equal(weekdayHoliday.kind, 'peak');
 });
 
+test('GLM 峰谷按北京时间周一至周五 14:00–18:00 计算', () => {
+  const morning = getGlmPeriod(Date.parse('2026-12-21T10:00:00+08:00'));
+  assert.equal(morning.kind, 'off-peak');
+  assert.equal(morning.nextAt, Date.parse('2026-12-21T14:00:00+08:00'));
+
+  const peak = getGlmPeriod(Date.parse('2026-12-21T15:00:00+08:00'));
+  assert.equal(peak.kind, 'peak');
+  assert.equal(peak.label, '高峰');
+  assert.equal(peak.nextAt, Date.parse('2026-12-21T18:00:00+08:00'));
+  assert.equal(peak.timeZone, 'Asia/Shanghai');
+
+  const weekend = getGlmPeriod(Date.parse('2026-12-20T15:00:00+08:00'));
+  assert.equal(weekend.kind, 'off-peak');
+  assert.equal(weekend.reason, 'weekend');
+  assert.equal(weekend.nextAt, Date.parse('2026-12-21T14:00:00+08:00'));
+
+  // 官方规则按周一至周五表述，不套用中国法定节假日例外。
+  const weekdayHoliday = getGlmPeriod(Date.parse('2026-10-01T15:00:00+08:00'));
+  assert.equal(weekdayHoliday.kind, 'peak');
+});
+
 test('StepFun 缺少已用字段时由总额与剩余推导已用量', () => {
   const summary = summarizeStepfunPlan(parseStepfunPlan({
     schema_version: 1,
@@ -181,8 +203,9 @@ test('通用格式化与点路径读取支持零值和未知值', () => {
   assert.equal(globMatch('opencode-go', 'deepseek'), false);
 });
 
-test('内置 Provider 元数据包含三个服务且顺序稳定', () => {
-  assert.deepEqual(Object.keys(PROVIDERS), ['deepseek', 'stepfun', 'opencode-go']);
-  assert.deepEqual(Object.values(PROVIDERS).map((provider) => provider.name), ['DeepSeek', 'StepFun', 'OpenCode Go']);
+test('内置 Provider 元数据包含四个服务且顺序稳定', () => {
+  assert.deepEqual(Object.keys(PROVIDERS), ['deepseek', 'stepfun', 'opencode-go', 'glm']);
+  assert.deepEqual(Object.values(PROVIDERS).map((provider) => provider.name), ['DeepSeek', 'StepFun', 'OpenCode Go', 'GLM']);
   assert.equal(PROVIDERS['opencode-go'].baseUrl, 'https://opencode.ai');
+  assert.equal(PROVIDERS.glm.baseUrl, 'https://open.bigmodel.cn');
 });

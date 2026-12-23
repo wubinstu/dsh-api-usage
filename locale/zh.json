@@ -1,4 +1,4 @@
 {
   "name": "API 用量",
-  "description": "在输入框下方显示可自由添加与排序的 DeepSeek、StepFun、OpenCode Go 及自定义 Provider 余额与订阅用量卡片。"
+  "description": "在输入框下方显示可自由添加与排序的 DeepSeek、StepFun、OpenCode Go、GLM 及自定义 Provider 余额与订阅用量卡片。"
 }

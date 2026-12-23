@@ -2,7 +2,7 @@
 
 一个可扩展的 DSH Web GUI 用量看板：把常用 API Provider 添加为可排序卡片，输入框下方的胶囊显示与卡片对应的余额 / 订阅摘要，点击展开详细额度与重置时间。
 
-内置 **DeepSeek**、**StepFun** 和 **OpenCode Go**，同时支持通过 JSON 配置新增自定义 Provider。
+内置 **DeepSeek**、**StepFun**、**OpenCode Go** 和 **GLM**（智谱 Coding Plan），同时支持通过 JSON 配置新增自定义 Provider。
 
 ## 功能
 
@@ -13,7 +13,7 @@
   - 面板为空：显示 `[图标] 无提供商`，点击打开空面板。
   - 自动模式：只在已添加卡片中按当前模型 / provider 匹配，不匹配时显示 `API 用量 · 未匹配`，不会回退到第一张卡片。
   - 手动模式：固定到用户选择的卡片，标题行提供 `恢复自动`；手动选中的卡片被移除后自动回到自动模式。
-  - DeepSeek 匹配时保留高峰 / 低谷标签。
+  - DeepSeek 与 GLM 匹配时保留高峰 / 低谷标签。
 - 点击状态条展开看板，面板通过 document portal 渲染，不影响输入框布局，支持 Escape 与点击外部关闭。
 - 每张卡片：
   - 仅显示 Provider 名称作为标题，摘要只保留在状态条中，避免重复。
@@ -23,6 +23,7 @@
 - DeepSeek：官方账户余额，支持 CNY / USD 多币种确定性选择；按北京时间显示高峰 / 低谷与下一时段倒计时。
 - StepFun：官方账户余额 + Step Plan 套餐 / 加油包用量；额度标题行直接显示 `用 x 剩 y%`，明细先显示当前峰谷时段与下一时段倒计时，再显示重置 / 到期时间；余额与套餐部分失败互不影响。
 - OpenCode Go：查询 `5 小时`、`7 天`、`1 个月` 三组额度与重置时间；重置时间显示为月/日 时:分，不显示年份。
+- GLM：查询智谱 Coding Plan 的 `5 小时` 与 `7 天` 额度，状态条显示 5 小时剩余百分比并保留峰谷标签；其余明细显示已用百分比、重置时间和当前时段。
 - 每 60 秒自动刷新，也可手动刷新；请求可取消，过期响应不会覆盖新状态。
 - 加载、未找到 Key、查询失败、暂不可用等状态明确区分，不把未知数据显示为 `0`。
 
@@ -48,7 +49,7 @@
 
 ### 添加与 Provider 检测
 
-- 添加目录包含三个内置 Provider、`providers.json` 中通过校验的自定义 Provider，以及 DSH `llm.listProviders()` 返回的路由，用来检测目录项是否已被 DSH 配置。
+- 添加目录包含四个内置 Provider、`providers.json` 中通过校验的自定义 Provider，以及 DSH `llm.listProviders()` 返回的路由，用来检测目录项是否已被 DSH 配置。
 - 目录项分别显示 Key 检测（已检测到 / 未检测到 / 无需 Key / 状态未知）和 DSH 路由（可用 / 不可用 / 状态未知）。
 - 未检测到 Key 的 Provider 仍可添加，展开后显示 `未找到 API Key`；没有对应查询模板的 DSH Provider 不会进入可添加目录。
 - 只有已添加的 Provider 会发起余额 / 用量 HTTP 查询；目录检测只检查凭据是否存在以及 DSH 路由元数据，不把 Key 返回浏览器。
@@ -113,6 +114,7 @@ https://github.com/wubinstu/dsh-api-usage
    - DeepSeek：`DEEPSEEK_API_KEY` / `DSHA_DEEPSEEK_OFFICIAL_API_KEY`
    - StepFun：`STEPFUN_API_KEY` / `STEP_API_KEY`
    - OpenCode Go：`OPENCODE_GO_API_KEY`
+   - GLM：`ZAI_CODING_CN_API_KEY`（兼容 `ZAI_CODING_API_KEY`、`ZHIPU_API_KEY`、`ZAI_API_KEY`、`GLM_API_KEY`）
 2. DSH `credentials` 服务
 3. `$DSH_HOME/.credentials.yaml` 的 `refs:` 兼容回退
 
@@ -161,6 +163,19 @@ StepFun 按官方分时扣减规则显示当前时段：
 - 部分历史订阅不受分时扣减规则约束；插件仍按官方当前时段显示，历史订阅用户可忽略面板中的峰谷信息
 
 规则来源：[StepFun 套餐与计费](https://platform.stepfun.com/docs/zh/step-plan/pricing)。
+
+### GLM 峰谷规则
+
+GLM 按智谱 Coding Plan 的官方分时扣减规则显示当前时段：
+
+- 高峰：北京时间周一至周五 `14:00–18:00`
+- 低谷：上述高峰时段以外的全部时间（含周末）
+- 该规则按周一至周五表述，不套用中国法定节假日例外
+- 5 小时额度在请求消耗 5 小时后动态刷新，7 天周额度自套餐下单时起按 7 天周期刷新；面板的重置时间以接口返回的 `nextResetTime` 为准
+
+规则来源：[GLM Coding Plan 套餐概览](https://docs.bigmodel.cn/cn/coding-plan/overview)。
+
+> 升级提示：GLM 内置适配新增保留 ID `glm`，以及路由别名 `zai-coding-cn`、`zai-coding`、`zhipu`、`bigmodel`。如果 2.0.0 的 `providers.json` 自定义 Provider 使用了这些 ID，请先改用其他 ID，否则该自定义 Provider 会因与内置 ID 冲突而被忽略。
 
 ## 自定义 Provider（零代码扩展）
 
@@ -233,7 +248,7 @@ StepFun 按官方分时扣减规则显示当前时段：
 
 - `id`：唯一标识，小写字母 / 数字 / `-` / `_`，不能与内置 Provider 或其匹配别名冲突。
 - `name`：界面显示名称。
-- `order`：排序，数值越小越靠前；内置 Provider 分别为 DeepSeek 10、StepFun 20、OpenCode Go 30。
+- `order`：排序，数值越小越靠前；内置 Provider 分别为 DeepSeek 10、StepFun 20、OpenCode Go 30、GLM 40。
 - `match.providers` / `match.models`：用于状态条匹配当前模型选择，支持 `*` 通配符；`providers` 为主并按 `order` 取首个匹配项，会自动包含 `id` 本身，`models` 仅在没有 provider 时作为回退。
 - `keys`：凭据引用名数组；只有请求实际使用 `{{key}}` 或 `auth: "bearer"` 时才会解析 Key。
 - `requests`：1–8 个请求。字段支持 `url`、`method`（默认 `GET`，可选 `POST`）、`headers`、`body`、`auth`（`bearer` 默认 / `none`）、`timeoutMs`。
@@ -248,7 +263,7 @@ StepFun 按官方分时扣减规则显示当前时段：
 
 配置错误会在看板顶部显示，且不会影响其他 Provider。完整校验规则以 `src/config.js` 为准。
 
-对于非 JSON、特殊签名或多步认证的接口，可以在 `src/providers/` 中新增一个实现 `query({ key, fetchImpl })` 的模块；现有三个内置 Provider 就是这样实现的。
+对于非 JSON、特殊签名或多步认证的接口，可以在 `src/providers/` 中新增一个实现 `query({ key, fetchImpl })` 的模块；现有四个内置 Provider 就是这样实现的。
 
 ## 隐私与安全
 
@@ -257,6 +272,7 @@ StepFun 按官方分时扣减规则显示当前时段：
 - `api.deepseek.com`
 - `api.stepfun.com`
 - `opencode.ai`
+- `open.bigmodel.cn`
 
 自定义 Provider 只会向配置文件中指定的地址发送请求。目录检测会读取 DSH 提供的 Provider 路由列表并检查凭据是否存在，但不会为未添加的 Provider 发请求；插件不记录 Key，不把 Key 或原始响应下发到客户端。`preferences.json` 只包含 Provider ID、顺序和胶囊模式，不包含 Key。
 

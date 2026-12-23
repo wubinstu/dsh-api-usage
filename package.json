@@ -1,7 +1,7 @@
 {
   "name": "dsh-api-usage",
-  "version": "2.0.0",
-  "description": "DSH 输入框下方的可配置 API 用量看板：自由添加与排序 DeepSeek、StepFun、OpenCode Go 及自定义 Provider 卡片",
+  "version": "2.1.0",
+  "description": "DSH 输入框下方的可配置 API 用量看板：自由添加与排序 DeepSeek、StepFun、OpenCode Go、GLM 及自定义 Provider 卡片",
   "type": "module",
   "license": "MIT",
   "main": "./src/index.js",
@@ -24,7 +24,7 @@
   ],
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "check": "node --check src/index.js && node --check src/core.js && node --check src/http.js && node --check src/config.js && node --check src/preferences.js && node --check src/providers/index.js && node --check src/providers/deepseek.js && node --check src/providers/stepfun.js && node --check src/providers/opencode-go.js && node --check client/client.js"
+    "check": "node --check src/index.js && node --check src/core.js && node --check src/http.js && node --check src/config.js && node --check src/preferences.js && node --check src/providers/index.js && node --check src/providers/deepseek.js && node --check src/providers/stepfun.js && node --check src/providers/opencode-go.js && node --check src/providers/glm.js && node --check client/client.js"
   },
   "engines": {
     "dsh": ">=0.3.0-rc.1 <0.4.0"
@@ -58,6 +58,9 @@
     "deepseek",
     "stepfun",
     "opencode-go",
+    "glm",
+    "zhipu",
+    "bigmodel",
     "balance",
     "usage",
     "step-plan",

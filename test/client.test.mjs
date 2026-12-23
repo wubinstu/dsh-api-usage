@@ -392,6 +392,45 @@ test('DeepSeek 当前模型在 pill 保留峰谷标签，余额与时段不串�
   assert.equal(pill.props['aria-label'], 'DeepSeek ¥33.02 · 高峰');
 });
 
+test('GLM 当前模型在 pill 显示 5 小时剩余并保留峰谷标签', () => {
+  const period = {
+    kind: 'off-peak',
+    label: '低谷',
+    nextLabel: '高峰',
+    nextAt: Date.parse('2026-12-21T14:00:00+08:00'),
+    reason: null,
+    nextCalendarKnown: true,
+  };
+  const payload = {
+    fetchedAt: 1_800_000_000_000,
+    providers: [
+      providerEntry('glm', 'GLM', [
+        {
+          id: 'glm-five-hour',
+          type: 'progress',
+          label: '5 小时',
+          usedPercent: 62.8,
+          leftPercent: 37.2,
+          tone: 'ok',
+        },
+        { id: 'glm-period', type: 'period', period },
+      ], {
+        summary: [{ blockId: 'glm-five-hour', text: '5 小时剩 37.2%', tone: 'ok' }],
+        matches: { providers: ['zai-coding-cn'], models: ['glm*'] },
+      }),
+    ],
+    preferences: { version: 1, selectedIds: ['glm'], pillMode: 'auto', manualProviderId: null },
+  };
+  const { view } = mountUsage({
+    payload,
+    now: Date.parse('2026-12-21T10:00:05+08:00'),
+    projection: { next: { provider: 'zai-coding-cn', model: 'glm-5.4' } },
+  });
+  const pill = pillOf(view);
+  assert.equal(collectText(pill), 'GLM5 小时剩 37.2%·低谷');
+  assert.equal(pill.props['aria-label'], 'GLM 5 小时剩 37.2% · 低谷');
+});
+
 test('手动固定胶囊可用恢复自动，移除手动卡片回自动模式', async () => {
   const payload = {
     fetchedAt: 1_800_000_000_000,

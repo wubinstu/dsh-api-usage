@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { REFRESH_INTERVAL_MS, getDeepSeekPeriod, getStepFunPeriod } from './core.js';
+import { REFRESH_INTERVAL_MS, getDeepSeekPeriod, getGlmPeriod, getStepFunPeriod } from './core.js';
 import { errorMessage } from './http.js';
 import { loadCustomProviders } from './config.js';
 import { BUILTIN_PROVIDERS } from './providers/index.js';
@@ -21,6 +21,7 @@ export {
   formatPercent,
   formatQuantity,
   getDeepSeekPeriod,
+  getGlmPeriod,
   getStepFunPeriod,
   globMatch,
   modelToPlatform,
@@ -33,7 +34,7 @@ export {
   timestampValue,
 } from './core.js';
 export { compileConfig, loadCustomProviders } from './config.js';
-export { BUILTIN_PROVIDERS, OPENCODE_GO_USAGE_URL, deepseekProvider, opencodeGoProvider, parseOpenCodeGoUsage, stepfunProvider } from './providers/index.js';
+export { BUILTIN_PROVIDERS, GLM_QUOTA_URL, OPENCODE_GO_USAGE_URL, deepseekProvider, glmProvider, opencodeGoProvider, parseGlmUsage, parseOpenCodeGoUsage, stepfunProvider } from './providers/index.js';
 export { MAX_SELECTED_PROVIDERS, defaultPreferences, loadPreferences, normalizePreferences, writePreferences } from './preferences.js';
 
 const dshHome = () => process.env.DSH_HOME || join(homedir(), '.dsh');
@@ -298,6 +299,7 @@ export function createDashboard(ctx, options = {}) {
     const periods = {
       deepseek: getDeepSeekPeriod(now),
       stepfun: getStepFunPeriod(now),
+      glm: getGlmPeriod(now),
     };
     const providers = (state.providers || []).map((provider) => {
       if (provider.source !== 'builtin') return provider;
@@ -309,7 +311,7 @@ export function createDashboard(ctx, options = {}) {
         hasPeriod = true;
         return { ...block, period };
       });
-      if (!hasPeriod && provider.id === 'deepseek') blocks.push({ id: 'period', type: 'period', period });
+      if (!hasPeriod && (provider.id === 'deepseek' || provider.id === 'glm')) blocks.push({ id: 'period', type: 'period', period });
       return { ...provider, blocks };
     });
     return { ...state, providers };

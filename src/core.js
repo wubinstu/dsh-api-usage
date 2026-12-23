@@ -20,6 +20,18 @@ export const PROVIDERS = Object.freeze({
     baseUrl: 'https://opencode.ai',
     envKeys: Object.freeze(['OPENCODE_GO_API_KEY']),
   }),
+  glm: Object.freeze({
+    id: 'glm',
+    name: 'GLM',
+    baseUrl: 'https://open.bigmodel.cn',
+    envKeys: Object.freeze([
+      'ZAI_CODING_CN_API_KEY',
+      'ZAI_CODING_API_KEY',
+      'ZHIPU_API_KEY',
+      'ZAI_API_KEY',
+      'GLM_API_KEY',
+    ]),
+  }),
 });
 
 // DeepSeek 官方定价页：高峰为北京时间周一至周五 09:00–12:00、14:00–18:00，
@@ -154,6 +166,49 @@ export function getStepFunPeriod(timestamp = Date.now()) {
       const candidate = dayStart + hour * 60 * 60 * 1000 - 8 * 60 * 60 * 1000;
       if (candidate <= timestamp) continue;
       if (isStepFunPeakTime(candidate) !== peak) {
+        nextAt = candidate;
+        break;
+      }
+    }
+  }
+
+  return {
+    kind: peak ? 'peak' : 'off-peak',
+    label,
+    nextKind: peak ? 'off-peak' : 'peak',
+    nextLabel,
+    nextAt,
+    remainingMs: nextAt === null ? null : nextAt - timestamp,
+    reason,
+    timeZone: 'Asia/Shanghai',
+    calendarKnown: true,
+    nextCalendarKnown: true,
+  };
+}
+
+// GLM Coding Plan 官方规则（北京时间）：周一至周五 14:00–18:00 为高峰，
+// 其余时间为低谷。规则按周一至周五表述，不套用中国法定节假日例外。
+// 来源：https://docs.bigmodel.cn/cn/coding-plan/overview
+export function isGlmPeakTime(timestamp = Date.now()) {
+  const parts = beijingParts(timestamp);
+  if (parts.weekday === 0 || parts.weekday === 6) return false;
+  return parts.minuteOfDay >= 14 * 60 && parts.minuteOfDay < 18 * 60;
+}
+
+export function getGlmPeriod(timestamp = Date.now()) {
+  const parts = beijingParts(timestamp);
+  const peak = isGlmPeakTime(timestamp);
+  const reason = parts.weekday === 0 || parts.weekday === 6 ? 'weekend' : null;
+  const label = peak ? '高峰' : '低谷';
+  const nextLabel = peak ? '低谷' : '高峰';
+  let nextAt = null;
+
+  for (let offset = 0; offset <= 16 && nextAt === null; offset += 1) {
+    const dayStart = Date.UTC(parts.year, parts.month - 1, parts.day + offset);
+    for (const hour of [0, 14, 18]) {
+      const candidate = dayStart + hour * 60 * 60 * 1000 - 8 * 60 * 60 * 1000;
+      if (candidate <= timestamp) continue;
+      if (isGlmPeakTime(candidate) !== peak) {
         nextAt = candidate;
         break;
       }
@@ -430,6 +485,7 @@ export function modelToPlatform(model) {
   const value = String(model || '').toLowerCase();
   if (value.startsWith('deepseek')) return 'deepseek';
   if (value.startsWith('step') || value.startsWith('stepfun')) return 'stepfun';
+  if (value.startsWith('glm') || value.startsWith('chatglm')) return 'glm';
   return '';
 }
 

@@ -905,7 +905,8 @@ window.__ModuleLoader__.load({
         && activePeriod?.nextAt !== undefined
         && periodNow >= activePeriod.nextAt;
       const periodLabel = periodExpired ? activePeriod.nextLabel : activePeriod?.label;
-      const showPeriod = activeProvider?.id === 'deepseek' && periodLabel && periodLabel !== '时段未知';
+      const showPeriod = (activeProvider?.id === 'deepseek' || activeProvider?.id === 'glm')
+        && periodLabel && periodLabel !== '时段未知';
       const periodText = showPeriod ? ` · ${periodLabel}` : '';
 
       let fullText = `API 用量${errorSuffix}`;
