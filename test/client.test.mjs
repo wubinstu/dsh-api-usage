@@ -8,6 +8,7 @@ const source = readFileSync(new URL('../client/client.js', import.meta.url), 'ut
 function loadPlugin(react, runtime = {}) {
   let loaded;
   globalThis.window = {
+    ...(runtime.window || {}),
     __ModuleLoader__: {
       load: (entry) => { loaded = entry; },
     },
@@ -49,7 +50,7 @@ function loadPlugin(react, runtime = {}) {
   }
 }
 
-function createReactRuntime({ states = {}, refs = {} } = {}) {
+function createReactRuntime({ states = {}, refs = {}, layoutEffects = null } = {}) {
   const instances = new Map();
   const Fragment = Symbol('Fragment');
   let current = null;
@@ -111,6 +112,7 @@ function createReactRuntime({ states = {}, refs = {} } = {}) {
       return id;
     },
     useEffect: () => {},
+    useLayoutEffect: layoutEffects ? (effect) => { layoutEffects.push(effect); } : () => {},
     useCallback: (fn) => fn,
   };
 
@@ -749,8 +751,21 @@ test('面板标题仅显示 Provider 名称，StepFun 详情左右对齐且峰�
   assert.ok(detailRows);
   assert.match(collectText(detailRows), /峰谷时段低谷（周末）/);
   assert.match(collectText(detailRows), /距切换20小时 32分（转高峰）/);
-  assert.match(collectText(detailRows), /重置\d{2}\/\d{2} \d{2}:\d{2}（还有 /);
-  assert.match(collectText(detailRows), /到期\d{2}\/\d{2} \d{2}:\d{2}（还有 /);
+  assert.match(collectText(detailRows), /重置\d{2}\/\d{2} \d{2}:\d{2}（还有/);
+  assert.match(collectText(detailRows), /到期\d{2}\/\d{2} \d{2}:\d{2}（还有/);
+  const timeValues = findAll(detailRows, (node) => node.props?.className === 'dau_time');
+  assert.equal(timeValues.length, 2);
+  for (const value of timeValues) {
+    const when = findElement(value, (node) => node.props?.className === 'dau_time_when');
+    assert.match(collectText(when), /^\d{2}\/\d{2} \d{2}:\d{2}$/);
+    const rest = findElement(value, (node) => node.props?.className === 'dau_time_rest');
+    const tokens = findAll(rest, (node) => node.type === 'span' && node.props?.className !== 'dau_time_rest')
+      .map((node) => collectText(node));
+    assert.equal(tokens[0], '（还有');
+    assert.equal(tokens.at(-1), '）');
+    assert.equal(tokens.length, 4);
+    assert.ok(tokens.slice(1, -1).every((token) => token.length > 0 && !token.includes(' ')));
+  }
 
   const resetRows = findAll(opencodeCard, (node) => node.props?.className === 'dau_details')
     .find((node) => collectText(node).includes('重置'));
@@ -777,4 +792,86 @@ test('面板通过 document portal 渲染并保持可收缩的胶囊布局', () 
   assert.match(source, /event\.key === 'Escape'/);
   assert.match(source, /triggerRef\.current\?\.focus\(\)/);
   assert.match(source, /panelRef\.current\?\.focus\(\)/);
+  assert.match(source, /\.dau_panel \{[^\n]*max-width:min\(720px, calc\(100vw - 24px\)\)/);
+  assert.match(source, /\.dau_details \{ display:grid; grid-template-columns:max-content minmax\(0, 1fr\);/);
+  assert.match(source, /\.dau_time_when, \.dau_time_rest > span \{ white-space:nowrap; \}/);
+  assert.match(source, /\.dau_time_rest \{[^\n]*flex-wrap:wrap/);
+  assert.match(source, /\.dau_grid \{[^\n]*align-items:stretch/);
+  assert.match(source, /React\.useLayoutEffect \|\| React\.useEffect/);
+  assert.match(source, /rect\.left \+ rect\.width \/ 2 - width \/ 2/);
+  assert.match(source, /window\.requestAnimationFrame\(track\)/);
+  assert.match(source, /'min\(720px, calc\(100vw - 24px\)\)'/);
+});
+
+test('多列面板以胶囊中线居中并在视口边缘夹紧', () => {
+  const ids = ['deepseek', 'stepfun', 'opencode-go', 'glm'];
+  const payload = {
+    fetchedAt: 1_800_000_000_000,
+    providers: ids.map((id) => providerEntry(id, id)),
+    catalog: ids.map((id) => catalogEntry(id, id)),
+    preferences: { version: 1, selectedIds: ids, pillMode: 'auto', manualProviderId: null },
+  };
+  const now = Date.parse('2026-12-24T19:00:00+08:00');
+  const effects = [];
+  const listeners = {};
+  const removed = [];
+  let frameCallback = null;
+  let cancelledFrame = null;
+  let triggerRect = { left: 1000, width: 160 };
+  const panel = {
+    style: {},
+    getBoundingClientRect: () => ({ width: 720 }),
+  };
+  const trigger = {
+    getBoundingClientRect: () => triggerRect,
+  };
+  const runtime = createReactRuntime({
+    states: {
+      StatusBar: [true, payload, false, '', payload.preferences, false, '', now],
+      Dashboard: [now, false],
+    },
+    refs: {
+      StatusBar: [null, panel, trigger, false, 0, false, null, payload.preferences, false],
+    },
+    layoutEffects: effects,
+  });
+  const registered = loadPlugin(runtime.React, {
+    window: {
+      innerWidth: 1600,
+      addEventListener: (type, listener) => { listeners[type] = listener; },
+      removeEventListener: (type, listener) => { removed.push([type, listener]); },
+      requestAnimationFrame: (callback) => {
+        frameCallback = callback;
+        return 7;
+      },
+      cancelAnimationFrame: (id) => { cancelledFrame = id; },
+    },
+  });
+  const slot = registered.component({
+    useProjection: () => ({ next: { provider: 'deepseek', model: 'deepseek-chat' } }),
+    useDocumentPortal: () => 'document-portal',
+  });
+  const view = runtime.mount(slot);
+  assert.ok(view.tree);
+  assert.equal(effects.length, 1);
+
+  const cleanup = effects[0]();
+  assert.equal(panel.style.left, '720px');
+  assert.equal(panel.style.right, 'auto');
+
+  triggerRect = { left: 1540, width: 100 };
+  listeners.resize();
+  assert.equal(panel.style.left, '868px');
+
+  triggerRect = { left: 420, width: 200 };
+  frameCallback();
+  assert.equal(panel.style.left, '160px');
+
+  triggerRect = { left: -80, width: 100 };
+  listeners.resize();
+  assert.equal(panel.style.left, '12px');
+
+  cleanup();
+  assert.equal(cancelledFrame, 7);
+  assert.deepEqual(removed.map(([type]) => type), ['resize', 'scroll']);
 });

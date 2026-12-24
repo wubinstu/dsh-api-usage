@@ -1,6 +1,6 @@
 {
   "name": "dsh-api-usage",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "DSH 输入框下方的可配置 API 用量看板：自由添加与排序 DeepSeek、StepFun、OpenCode Go、GLM 及自定义 Provider 卡片",
   "type": "module",
   "license": "MIT",

@@ -3,6 +3,7 @@ window.__ModuleLoader__.load({
   factory: (require) => {
     const React = require('react');
     const h = React.createElement;
+    const useLayoutEffect = React.useLayoutEffect || React.useEffect;
     const REFRESH_MS = 60_000;
     const STATE_URL = '/dsh-api-usage/state';
     const PREFERENCES_URL = '/dsh-api-usage/preferences';
@@ -20,7 +21,7 @@ window.__ModuleLoader__.load({
 .dau_name { margin-right:6px; }
 .dau_summary { font-variant-numeric:tabular-nums; }
 .dau_sep { color:var(--dsw-alias-separator-primary); margin:0 6px; }
-.dau_panel { position:fixed; z-index:1100; box-sizing:border-box; width:min(420px, calc(100vw - 24px)); min-width:min(320px, calc(100vw - 24px)); max-width:min(620px, calc(100vw - 24px)); padding:16px; border:0; border-radius:var(--dsw-radius-lg); background:var(--dsw-specific-menu); backdrop-filter:var(--dsw-menu-backdrop-filter); --dsw-elevation-stroke-color:var(--dsw-alias-border-l1); box-shadow:var(--dsw-elevation-prominent); font-size:12px; line-height:18px; color:var(--dsw-alias-label-secondary); cursor:default; max-height:calc(100dvh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px))); overflow-x:hidden; overflow-y:auto; --dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2); --dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2); position-area:none; top:max(12px, var(--dsh-frame-overlay-top, 12px)); bottom:calc(anchor(top) + 8px); left:anchor(left); right:12px; position-try-fallbacks:--dau-window,--dau-opposite,--dau-wide-opposite,--dau-tall,--dau-viewport; align-self:end; justify-self:start; height:fit-content; min-height:0; margin:0; }
+.dau_panel { position:fixed; z-index:1100; box-sizing:border-box; width:min(420px, calc(100vw - 24px)); min-width:min(320px, calc(100vw - 24px)); max-width:min(720px, calc(100vw - 24px)); padding:16px; border:0; border-radius:var(--dsw-radius-lg); background:var(--dsw-specific-menu); backdrop-filter:var(--dsw-menu-backdrop-filter); --dsw-elevation-stroke-color:var(--dsw-alias-border-l1); box-shadow:var(--dsw-elevation-prominent); font-size:12px; line-height:18px; color:var(--dsw-alias-label-secondary); cursor:default; max-height:calc(100dvh - 12px - max(12px, var(--dsh-frame-overlay-top, 12px))); overflow-x:hidden; overflow-y:auto; --dsh-scrollbar-thumb:var(--dsw-alias-scrollbar-bg-l2); --dsh-scrollbar-thumb-hover:var(--dsw-alias-scrollbar-hover-l2); position-area:none; top:max(12px, var(--dsh-frame-overlay-top, 12px)); bottom:calc(anchor(top) + 8px); left:anchor(left); right:12px; position-try-fallbacks:--dau-window,--dau-opposite,--dau-wide-opposite,--dau-tall,--dau-viewport; align-self:end; justify-self:start; height:fit-content; min-height:0; margin:0; }
 .dau_panel:focus { outline:none; }
 .dau_title { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:2px 8px; margin-bottom:2px; color:var(--dsw-alias-label-primary); font-weight:500; }
 .dau_title_label { display:inline-flex; align-items:center; gap:6px; min-width:0; flex:none; }
@@ -39,10 +40,13 @@ window.__ModuleLoader__.load({
 .dau_empty { padding:8px 0; color:var(--dsw-alias-label-tertiary); }
 .dau_badge { flex:none; padding:0 5px; border:0.5px solid var(--dsw-alias-border-l2); border-radius:3px; color:var(--dsw-alias-label-tertiary); font-size:10px; line-height:16px; vertical-align:middle; }
 .dau_notice { margin:0 0 6px; color:var(--dsw-alias-state-warn-primary); font-size:11px; line-height:16px; overflow-wrap:anywhere; }
-.dau_details { display:grid; grid-template-columns:minmax(76px, auto) minmax(0, 1fr); gap:6px 16px; margin:0; color:var(--dsw-alias-label-tertiary); }
+.dau_details { display:grid; grid-template-columns:max-content minmax(0, 1fr); gap:6px 12px; margin:0; color:var(--dsw-alias-label-tertiary); }
 .dau_details + .dau_details { margin-top:6px; }
 .dau_details dt, .dau_details dd { min-width:0; margin:0; }
 .dau_details dd { color:var(--dsw-alias-label-secondary); font-variant-numeric:tabular-nums; text-align:right; overflow-wrap:anywhere; }
+.dau_time { display:inline-flex; flex-wrap:wrap; justify-content:flex-end; column-gap:2px; max-width:100%; }
+.dau_time_when, .dau_time_rest > span { white-space:nowrap; }
+.dau_time_rest { display:inline-flex; flex-wrap:wrap; justify-content:flex-end; column-gap:2px; min-width:0; max-width:100%; }
 .dau_metric { margin-top:10px; }
 .dau_card_body > .dau_metric:first-child { margin-top:0; }
 .dau_metric + .dau_details { margin-top:8px; }
@@ -65,7 +69,7 @@ window.__ModuleLoader__.load({
 .dau_warn { color:var(--dsw-alias-state-warn-primary); }
 .dau_err { color:var(--dsw-alias-state-error-primary); }
 .dau_na { color:var(--dsw-alias-label-secondary); }
-.dau_grid { display:grid; grid-template-columns:minmax(0, 1fr); gap:10px; align-items:start; }
+.dau_grid { display:grid; grid-template-columns:minmax(0, 1fr); gap:10px; align-items:stretch; }
 .dau_grid[data-cols='2'] { grid-template-columns:repeat(2, minmax(0, 1fr)); }
 .dau_card { min-width:0; padding:10px 12px 12px; border:0.5px solid var(--dsw-alias-border-l2); border-radius:var(--dsw-radius-md, 8px); box-sizing:border-box; }
 .dau_card_head { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 6px; margin-bottom:6px; }
@@ -263,8 +267,12 @@ window.__ModuleLoader__.load({
       if (timestamp === null || timestamp === undefined) return null;
       const remaining = Number(timestamp) - now;
       const when = timestampText(timestamp, true);
-      if (remaining <= 0) return `${when}（${expiredText}）`;
-      return `${when}（还有 ${durationText(remaining)}）`;
+      const restParts = remaining <= 0
+        ? [`（${expiredText}）`]
+        : ['（还有', ...durationText(remaining).split(' ').filter(Boolean), '）'];
+      return h('span', { className: 'dau_time' },
+        h('span', { className: 'dau_time_when' }, when),
+        h('span', { className: 'dau_time_rest' }, restParts.map((part, index) => h('span', { key: index }, part))));
     }
 
     function summaryText(provider) {
@@ -626,7 +634,7 @@ window.__ModuleLoader__.load({
     }
 
     function Dashboard({
-      Portal, data, loading, requestError, panelRef, panelId, anchorName, onRefresh,
+      Portal, data, loading, requestError, panelRef, panelId, anchorName, triggerRef, onRefresh,
       preferences, onMove, onRemove, onSelect, onRestoreAuto, onAddProvider, busy, preferenceError,
     }) {
       const now = useNow();
@@ -636,6 +644,44 @@ window.__ModuleLoader__.load({
       const layout = layoutForCount(prefs.selectedIds.length);
       const [pickerOpen, setPickerOpen] = React.useState(false);
       const pickerId = `dsh-api-usage-picker-${React.useId().replace(/[^\w-]/g, '')}`;
+      useLayoutEffect(() => {
+        const panel = panelRef?.current;
+        const trigger = triggerRef?.current;
+        if (!panel || !trigger || typeof window === 'undefined') return;
+        const position = () => {
+          const width = panel.getBoundingClientRect().width;
+          const rect = trigger.getBoundingClientRect();
+          const margin = 12;
+          const viewportWidth = window.document?.documentElement?.clientWidth || window.innerWidth;
+          const left = Math.max(margin, Math.min(
+            rect.left + rect.width / 2 - width / 2,
+            viewportWidth - width - margin,
+          ));
+          const nextLeft = `${Math.round(left)}px`;
+          if (panel.style.left !== nextLeft) panel.style.left = nextLeft;
+          if (panel.style.right !== 'auto') panel.style.right = 'auto';
+        };
+        position();
+        let frame = 0;
+        const track = () => {
+          position();
+          if (typeof window.requestAnimationFrame === 'function') {
+            frame = window.requestAnimationFrame(track);
+          }
+        };
+        if (typeof window.requestAnimationFrame === 'function') {
+          frame = window.requestAnimationFrame(track);
+        }
+        window.addEventListener('resize', position);
+        window.addEventListener('scroll', position, true);
+        return () => {
+          if (frame && typeof window.cancelAnimationFrame === 'function') {
+            window.cancelAnimationFrame(frame);
+          }
+          window.removeEventListener('resize', position);
+          window.removeEventListener('scroll', position, true);
+        };
+      }, [layout.cols, panelRef, triggerRef]);
       const time = data?.fetchedAt ? new Date(data.fetchedAt).toLocaleTimeString('zh-CN', { hour12: false }) : '—';
       const errorNote = requestError ? (data ? '更新失败，显示缓存' : '查询失败') : '';
       const preferenceMessage = preferenceError || data?.preferencesError || '';
@@ -679,7 +725,9 @@ window.__ModuleLoader__.load({
           'aria-label': 'API 用量',
           style: {
             positionAnchor: anchorName,
-            width: layout.cols > 1 ? 'min(620px, calc(100vw - 24px))' : 'min(420px, calc(100vw - 24px))',
+            width: layout.cols === 2
+              ? 'min(720px, calc(100vw - 24px))'
+              : 'min(420px, calc(100vw - 24px))',
           },
         },
           h('div', { className: 'dau_title' },
@@ -967,6 +1015,7 @@ window.__ModuleLoader__.load({
           panelRef: dialog.panelRef,
           panelId: dialog.panelId,
           anchorName: dialog.anchorName,
+          triggerRef: dialog.triggerRef,
           onRefresh: () => load(true),
           preferences: prefs,
           onMove: moveProvider,
